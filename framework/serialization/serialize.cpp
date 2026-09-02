@@ -1,5 +1,4 @@
 #include "framework/serialization/serialize.h"
-#include <pugixml.hpp>
 #include "framework/filesystem.h"
 #include "framework/logger.h"
 #include "framework/serialization/providers/filedataprovider.h"
@@ -10,6 +9,7 @@
 #include <deque>
 #include <map>
 #include <memory_resource>
+#include <pugixml.hpp>
 #include <sstream>
 
 namespace OpenApoc
