@@ -121,6 +121,7 @@ void dumpOptionsToLog()
 	dumpOption(optionFallingGroundVehicles);
 	dumpOption(optionTwoWayRoads);
 	dumpOption(optionDriveOnLeft);
+	dumpOption(optionVehicleCollisions);
 
 	dumpOption(optionEnforceCargoLimits);
 	dumpOption(optionAllowNearbyVehicleLootPickup);
@@ -400,6 +401,8 @@ ConfigOptionBool optionTwoWayRoads("OpenApoc.NewFeature", "TwoWayRoads",
                                    tr("Ground vehicles keep to one side of two-way roads"), true);
 ConfigOptionBool optionDriveOnLeft("OpenApoc.NewFeature", "DriveOnLeft",
                                    tr("Ground vehicles drive on the left"), false);
+ConfigOptionBool optionVehicleCollisions("OpenApoc.NewFeature", "VehicleCollisions",
+                                         tr("Ground vehicles damage each other on contact"), false);
 
 ConfigOptionBool optionEnforceCargoLimits("OpenApoc.NewFeature", "EnforceCargoLimits",
                                           tr("Enforce vehicle cargo limits"), false);
