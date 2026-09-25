@@ -6,7 +6,7 @@ set(TEST_SUPPORT_SOURCES test_windows_report_mode.cpp)
 
 set (TEST_LIST test_rect test_voxel test_tilemap test_rng test_images
 		test_unicode test_colour test_backtrace test_strings
-		test_gravlift_lineoffire test_squad_assignment test_starting_base)
+		test_gravlift_lineoffire test_zero_cost_map_part test_squad_assignment test_starting_base)
 
 foreach(TEST ${TEST_LIST})
 		add_executable(${TEST} ${TEST}.cpp ${TEST_SUPPORT_SOURCES})
