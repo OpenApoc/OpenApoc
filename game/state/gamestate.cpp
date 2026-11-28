@@ -1454,6 +1454,21 @@ void GameState::updateUfoGrowth()
 	}
 	StateRef<Organisation> alienOrg = {this, "ORG_ALIEN"};
 
+	bool hasSpawner = false;
+	bool spawnerAlive = false;
+	for (const auto &b : alienCity->buildings)
+	{
+		if (b->function->spawnsUfos)
+		{
+			hasSpawner = true;
+			spawnerAlive = spawnerAlive || b->isAlive();
+		}
+	}
+	if (hasSpawner && !spawnerAlive)
+	{
+		return;
+	}
+
 	// Start with the per-type cap from UFO_GROWTH_LIMIT, then subtract the alien fleet
 	// already present in CITYMAP_ALIEN to get the remaining spawn allowance.
 	std::map<UString, int> vehicleAllowance;
