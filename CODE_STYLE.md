@@ -15,7 +15,7 @@ GCCIsntMuchBetter
 
 C++17 features are encouraged. Patterns from older C++ versions that have been superseded should be avoided where the newer form is clearer.
 
-The formatting sections of this document are enforced by the [clang-format tool](https://releases.llvm.org/18.1.1/tools/clang/docs/ClangFormat.html). The CI workflow currently uses `clang-format-18`; use the same major version locally where possible. The configuration file `.clang-format` in the repository root is the source of truth for formatting.
+The formatting sections of this document are enforced by the [clang-format tool](https://releases.llvm.org/18.1.1/tools/clang/docs/ClangFormat.html). The CI workflow currently uses `clang-format-21`; use the same major version locally where possible. The configuration file `.clang-format` in the repository root is the source of truth for formatting.
 
 Run `clang-format` on modified C++ files before check-in:
 
@@ -41,7 +41,7 @@ The broader `format` target also formats XML, form, font, and alias files when `
 cmake --build build --target format
 ```
 
-`clang-tidy` is configured via `.clang-tidy` in the repository root and currently enables clang diagnostics, clang static analyzer checks, and `readability-non-const-parameter`. CI uses `clang-tidy-18`. It can be run locally with the `tidy` target after configuring a CMake build directory:
+`clang-tidy` is configured via `.clang-tidy` in the repository root and currently enables clang diagnostics, clang static analyzer checks, and `readability-non-const-parameter`. CI uses `clang-tidy-21`, though it's output is more highlighting possible issues for the developer to be aware of rather than a hard CI requirement like formatting, so specific versions aren't as important. Newer versions with more tests enabled is encouraged during local development. It can be run locally with the `tidy` target after configuring a CMake build directory:
 
 ```
 cmake --build build --target tidy
