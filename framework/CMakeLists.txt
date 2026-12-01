@@ -218,31 +218,16 @@ target_link_libraries(OpenApoc_Framework PUBLIC ${CMAKE_THREAD_LIBS_INIT})
 
 target_include_directories(OpenApoc_Framework PUBLIC ${GLM_INCLIDE_DIR})
 
-#Require SDL2 for input/graphics/sound/pretty much everything
-if(WIN32)
-	find_package(SDL2 CONFIG REQUIRED)
-	target_link_libraries(OpenApoc_Framework PUBLIC SDL2::SDL2 SDL2::SDL2main)
+#Require SDL3 for input/graphics/sound/pretty much everything
+#3.2.12 is needed for the whole-tick mouse wheel values (SDL_MouseWheelEvent::integer_y)
+find_package(SDL3 3.2.12 CONFIG REQUIRED)
+target_link_libraries(OpenApoc_Framework PUBLIC SDL3::SDL3)
+if(WIN32 AND TARGET SDL3::SDL3-shared)
 	#Workaround vcpkg bug
-	set_target_properties(SDL2::SDL2 SDL2::SDL2main PROPERTIES
+	set_target_properties(SDL3::SDL3-shared PROPERTIES
 		MAP_IMPORTED_CONFIG_MINSIZEREL Release
 		MAP_IMPORTED_CONFIG_RELWITHDEBINFO Release
 	)
-else()
-	find_package(PkgConfig)
-	pkg_check_modules(PC_SDL2 REQUIRED sdl2>=2.0)
-	if (NOT PC_SDL2_FOUND)
-			message(FATAL_ERROR "sdl2 not found")
-	endif()
-	foreach (SDL2_LIB ${PC_SDL2_LIBRARIES})
-			message("Searching for ${SDL2_LIB} in ${PC_SDL2_LIBRARY_DIRS}")
-			find_library(SDL2_LIBRARY_PATH-${SDL2_LIB} ${SDL2_LIB} HINTS ${PC_SDL2_LIBRARY_DIRS})
-			if (NOT SDL2_LIBRARY_PATH-${SDL2_LIB})
-					message(FATAL_ERROR "sdl2 library ${SDL2_LIB} not found in ${PC_SDL2_LIBRARY_DIRS}")
-			endif()
-			message("Found ${SDL2_LIB} at ${SDL2_LIBRARY_PATH-${SDL2_LIB}}")
-			target_link_libraries(OpenApoc_Framework PUBLIC ${SDL2_LIBRARY_PATH-${SDL2_LIB}})
-	endforeach()
-	target_include_directories(OpenApoc_Framework PUBLIC ${PC_SDL2_INCLUDE_DIRS})
 endif()
 
 find_path(VORBIS_INCLUDE_DIR vorbis/vorbisfile.h)
@@ -253,7 +238,7 @@ find_library(OGG_LIBRARY ogg)
 target_include_directories(OpenApoc_Framework PRIVATE ${VORBIS_INCLUDE_DIR})
 target_link_libraries(OpenApoc_Framework PRIVATE ${VORBISFILE_LIBRARY} ${VORBIS_LIBRARY} ${OGG_LIBRARY})
 
-# Dialog is handled by SDL2
+# Dialog is handled by SDL3
 if(DIALOG_ON_ERROR)
 	target_compile_definitions(OpenApoc_Framework PUBLIC -DERROR_DIALOG)
 endif()

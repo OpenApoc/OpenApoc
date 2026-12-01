@@ -3,7 +3,7 @@
 #include "framework/logger.h"
 #include "framework/options.h"
 
-#include <SDL_messagebox.h>
+#include <SDL3/SDL_messagebox.h>
 #include <atomic>
 
 namespace OpenApoc

@@ -48,7 +48,7 @@ void MainMenu::eventOccurred(Event *e)
 			fw().stageQueueCommand({StageCmd::Command::QUIT});
 			return;
 		}
-		if (e->keyboard().KeyCode == SDLK_d)
+		if (e->keyboard().KeyCode == SDLK_D)
 		{
 			fw().stageQueueCommand({StageCmd::Command::PUSH, mksp<DebugMenu>()});
 			return;

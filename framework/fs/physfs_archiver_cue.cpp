@@ -12,7 +12,7 @@
 #include "framework/logger.h"
 #include "library/sp.h"
 #include "library/strings.h"
-#include <SDL_endian.h> // endianness check
+#include <SDL3/SDL_endian.h> // endianness check
 #include <cstddef>
 #include <cstring> // for std::memcmp
 #include <fstream>

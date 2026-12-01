@@ -59,7 +59,7 @@ void TileView::eventOccurred(Event *e)
 			case SDLK_RIGHT:
 				scrollRightKB = true;
 				break;
-			case SDLK_s:
+			case SDLK_S:
 				if (debugHotkeyMode)
 				{
 					if (selectedTilePosition.y < (map.size.y - 1))
@@ -72,7 +72,7 @@ void TileView::eventOccurred(Event *e)
 					scrollDownKB = true;
 				}
 				break;
-			case SDLK_w:
+			case SDLK_W:
 				if (debugHotkeyMode)
 				{
 					if (selectedTilePosition.y > 0)
@@ -85,7 +85,7 @@ void TileView::eventOccurred(Event *e)
 					scrollUpKB = true;
 				}
 				break;
-			case SDLK_a:
+			case SDLK_A:
 				if (debugHotkeyMode)
 				{
 					if (selectedTilePosition.x > 0)
@@ -98,7 +98,7 @@ void TileView::eventOccurred(Event *e)
 					scrollLeftKB = true;
 				}
 				break;
-			case SDLK_d:
+			case SDLK_D:
 				if (debugHotkeyMode)
 				{
 					if (selectedTilePosition.x < (map.size.x - 1))
@@ -111,7 +111,7 @@ void TileView::eventOccurred(Event *e)
 					scrollRightKB = true;
 				}
 				break;
-			case SDLK_r:
+			case SDLK_R:
 				if (debugHotkeyMode)
 				{
 					if (selectedTilePosition.z < (map.size.z - 1))
@@ -120,7 +120,7 @@ void TileView::eventOccurred(Event *e)
 						                               selectedTilePosition.z + 1});
 				}
 				break;
-			case SDLK_f:
+			case SDLK_F:
 				if (debugHotkeyMode)
 				{
 					if (selectedTilePosition.z > 0)
@@ -147,16 +147,16 @@ void TileView::eventOccurred(Event *e)
 			case SDLK_RIGHT:
 				scrollRightKB = false;
 				break;
-			case SDLK_w:
+			case SDLK_W:
 				scrollUpKB = false;
 				break;
-			case SDLK_s:
+			case SDLK_S:
 				scrollDownKB = false;
 				break;
-			case SDLK_a:
+			case SDLK_A:
 				scrollLeftKB = false;
 				break;
-			case SDLK_d:
+			case SDLK_D:
 				scrollRightKB = false;
 				break;
 		}

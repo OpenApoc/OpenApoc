@@ -1,11 +1,11 @@
 #include "framework/event.h"
-#include <SDL_mouse.h>
+#include <SDL3/SDL_mouse.h>
 
 namespace OpenApoc
 {
 bool Event::isPressed(int mask, MouseButton button)
 {
-	int bmask = SDL_BUTTON(static_cast<int>(button));
+	int bmask = SDL_BUTTON_MASK(static_cast<int>(button));
 	return (mask & bmask) == bmask;
 }
 
