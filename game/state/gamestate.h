@@ -14,6 +14,7 @@
 #include <list>
 #include <map>
 #include <mutex>
+#include <vector>
 
 namespace OpenApoc
 {
@@ -29,6 +30,7 @@ class DoodadType;
 class VEquipmentType;
 class VAmmoType;
 class BaseLayout;
+class StartingBaseLayout;
 class HazardType;
 class UFOGrowth;
 class UFOIncursion;
@@ -230,8 +232,9 @@ class GameState : public std::enable_shared_from_this<GameState>
 	void validateAgentEquipment();
 
 	void fillOrgStartingProperty();
-	// Fills out initial player property
-	void fillPlayerStartingProperty();
+	std::vector<StateRef<Building>> getStartingBaseBuildings() const;
+	bool fillPlayerStartingProperty();
+	bool fillPlayerStartingProperty(StateRef<Building> building, const StartingBaseLayout &layout);
 
 	void invasion();
 

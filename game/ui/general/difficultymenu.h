@@ -7,11 +7,16 @@ namespace OpenApoc
 {
 
 class Form;
+class TextButton;
 
 class DifficultyMenu : public Stage
 {
   private:
 	sp<Form> difficultymenuform;
+	sp<TextButton> customBaseButton;
+	bool leaving = false;
+
+	void updateCustomBaseButton();
 
   public:
 	DifficultyMenu();

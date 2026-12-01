@@ -54,6 +54,7 @@ set (GAMEUI_SOURCE_FILES
 	general/messagebox.cpp
 	general/optionsmenu.cpp
 	general/savemenu.cpp
+	general/startingbasescreen.cpp
 	general/videoscreen.cpp
 	general/messagelogscreen.cpp
 	general/notificationscreen.cpp
@@ -127,6 +128,7 @@ set (GAMEUI_HEADER_FILES
 	general/messagebox.h
 	general/optionsmenu.h
 	general/savemenu.h
+	general/startingbasescreen.h
 	general/videoscreen.h
 	general/messagelogscreen.h
 	general/notificationscreen.h

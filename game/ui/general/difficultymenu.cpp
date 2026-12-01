@@ -1,12 +1,14 @@
 #include "game/ui/general/difficultymenu.h"
 #include "forms/form.h"
+#include "forms/textbutton.h"
 #include "forms/ui.h"
 #include "framework/event.h"
 #include "framework/framework.h"
 #include "framework/keycodes.h"
+#include "framework/options.h"
 #include "game/state/gamestate.h"
-#include "game/ui/general/loadingscreen.h"
-#include "game/ui/tileview/cityview.h"
+#include "game/ui/general/startingbasescreen.h"
+#include "library/strings_format.h"
 
 namespace OpenApoc
 {
@@ -14,6 +16,12 @@ namespace OpenApoc
 DifficultyMenu::DifficultyMenu() : Stage(), difficultymenuform(ui().getForm("difficultymenu"))
 {
 	LogAssert(difficultymenuform);
+	// Add the option to the loaded form so existing localized forms still work.
+	customBaseButton = difficultymenuform->createChild<TextButton>("", ui().getFont("smalfont"));
+	customBaseButton->Name = "BUTTON_CUSTOM_STARTING_BASE";
+	customBaseButton->Size = {300, 30};
+	customBaseButton->Location = {(difficultymenuform->Size.x - customBaseButton->Size.x) / 2, 146};
+	updateCustomBaseButton();
 }
 
 DifficultyMenu::~DifficultyMenu() = default;
@@ -22,34 +30,34 @@ void DifficultyMenu::begin() {}
 
 void DifficultyMenu::pause() {}
 
-void DifficultyMenu::resume() {}
+void DifficultyMenu::resume()
+{
+	leaving = false;
+	updateCustomBaseButton();
+}
 
 void DifficultyMenu::finish() {}
 
-std::shared_future<void> loadGame(sp<GameState> state)
+// Use a single translatable label with an independently translated setting value.
+void DifficultyMenu::updateCustomBaseButton()
 {
-	auto loadTask = fw().threadPoolEnqueue(
-	    [state]() -> void
-	    {
-		    state->loadMods();
-		    state->startGame();
-		    state->initState();
-		    state->fillPlayerStartingProperty();
-		    state->fillOrgStartingProperty();
-		    return;
-	    });
-
-	return loadTask;
+	customBaseButton->setText(format(tr("Custom Starting Base: {0}"),
+	                                 Options::customStartingBase.get() ? tr("On") : tr("Off")));
 }
 
 void DifficultyMenu::eventOccurred(Event *e)
 {
+	if (leaving)
+	{
+		return;
+	}
 	difficultymenuform->eventOccured(e);
 
 	if (e->type() == EVENT_KEY_DOWN)
 	{
 		if (e->keyboard().KeyCode == SDLK_ESCAPE)
 		{
+			leaving = true;
 			fw().stageQueueCommand({StageCmd::Command::POP});
 			return;
 		}
@@ -57,6 +65,12 @@ void DifficultyMenu::eventOccurred(Event *e)
 
 	if (e->type() == EVENT_FORM_INTERACTION && e->forms().EventFlag == FormEventType::ButtonClick)
 	{
+		if (e->forms().RaisedBy == customBaseButton)
+		{
+			Options::customStartingBase.set(!Options::customStartingBase.get());
+			updateCustomBaseButton();
+			return;
+		}
 		int difficulty;
 		if (e->forms().RaisedBy->Name.compare("BUTTON_DIFFICULTY1") == 0)
 		{
@@ -87,9 +101,10 @@ void DifficultyMenu::eventOccurred(Event *e)
 		auto loadedState = mksp<GameState>();
 		loadedState->difficulty = difficulty;
 
-		fw().stageQueueCommand({StageCmd::Command::PUSH,
-		                        mksp<LoadingScreen>(nullptr, loadGame(loadedState), [loadedState]()
-		                                            { return mksp<CityView>(loadedState); })});
+		leaving = true;
+		fw().stageQueueCommand(
+		    {StageCmd::Command::PUSH,
+		     makeNewGameLoadingScreen(loadedState, Options::customStartingBase.get())});
 		return;
 	}
 }

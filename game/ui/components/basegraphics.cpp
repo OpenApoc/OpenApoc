@@ -18,7 +18,7 @@
 namespace OpenApoc
 {
 
-// key is North South West East (true = occupied, false = vacant)
+// Key is North South West East. Reuse the floor sprite for isolated cells in the planner.
 const std::unordered_map<std::vector<bool>, int> TILE_CORRIDORS = {
     {{true, false, false, false}, 4}, {{false, false, false, true}, 5},
     {{true, false, false, true}, 6},  {{false, true, false, false}, 7},
@@ -27,6 +27,7 @@ const std::unordered_map<std::vector<bool>, int> TILE_CORRIDORS = {
     {{true, false, true, false}, 12}, {{false, false, true, true}, 13},
     {{true, false, true, true}, 14},  {{false, true, true, false}, 15},
     {{true, true, true, false}, 16},  {{false, true, true, true}, 17},
+    {{false, false, false, false}, 18},
     {{true, true, true, true}, 18}};
 
 int BaseGraphics::getCorridorSprite(const Base &base, Vec2<int> pos)

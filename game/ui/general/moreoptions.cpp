@@ -22,6 +22,7 @@ namespace OpenApoc
 namespace
 {
 static const std::list<std::pair<UString, UString>> cityscapeList = {
+    {"OpenApoc.NewFeature", "CustomStartingBase"},
     {"OpenApoc.NewFeature", "FerryChecksRelationshipWhenBuying"},
     {"OpenApoc.NewFeature", "AllowManualCityTeleporters"},
     {"OpenApoc.NewFeature", "AllowManualCargoFerry"},

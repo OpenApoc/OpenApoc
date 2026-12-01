@@ -12,6 +12,7 @@ namespace OpenApoc
 {
 
 class Building;
+class BaseLayout;
 class Facility;
 class GameState;
 class Organisation;
@@ -32,8 +33,10 @@ class Base : public StateObject<Base>, public std::enable_shared_from_this<Base>
 	StateRef<Building> building;
 
 	Base() = default;
+	explicit Base(const BaseLayout &layout);
 
 	static constexpr int SIZE = 8;
+	static constexpr const char *ACCESS_LIFT_ID = "FACILITYTYPE_ACCESS_LIFT";
 	enum class BuildError
 	{
 		NoError,
@@ -44,11 +47,12 @@ class Base : public StateObject<Base>, public std::enable_shared_from_this<Base>
 	};
 
 	Base(GameState &state, StateRef<Building> building);
+	// Give an existing empty base the initial rooms using standard random placement.
+	void startingBase(GameState &state);
 
 	void die(GameState &state, bool collapse);
 
 	sp<Facility> getFacility(Vec2<int> pos) const;
-	void startingBase(GameState &state);
 	BuildError canBuildFacility(StateRef<FacilityType> type, Vec2<int> pos,
 	                            bool free = false) const;
 	void buildFacility(GameState &state, StateRef<FacilityType> type, Vec2<int> pos,

@@ -10,6 +10,7 @@
 #include "game/state/city/city.h"
 #include "game/state/city/facility.h"
 #include "game/state/city/scenery.h"
+#include "game/state/city/startingbaselayout.h"
 #include "game/state/city/vehicle.h"
 #include "game/state/city/vehiclemission.h"
 #include "game/state/city/vequipment.h"
@@ -652,32 +653,59 @@ void GameState::startGame()
 	               randBoundsInclusive(rng, 0, (int)(2 * TICKS_PER_HOUR));
 }
 
-// Fills out initial player property
-void GameState::fillPlayerStartingProperty()
+// Both start modes exclude the building seeded with aliens during startup.
+std::vector<StateRef<Building>> GameState::getStartingBaseBuildings() const
 {
-	// Create the initial starting base
-	// Randomly shuffle buildings until we find one with a base layout
-	sp<City> humanCity = this->cities["CITYMAP_HUMAN"];
-	setCurrentCity({this, humanCity});
-
-	std::vector<sp<Building>> buildingsWithBases;
-	for (auto &b : humanCity->buildings)
+	std::vector<StateRef<Building>> buildingsWithBases;
+	auto humanCity = cities.find("CITYMAP_HUMAN");
+	if (humanCity == cities.end())
 	{
-		if (b->base_layout && !b->initialInfiltration)
-			buildingsWithBases.push_back(b.getSp());
+		return buildingsWithBases;
 	}
+	for (const auto &b : humanCity->second->buildings)
+	{
+		if (b && b->base_layout && !b->initialInfiltration)
+		{
+			buildingsWithBases.push_back(b);
+		}
+	}
+	return buildingsWithBases;
+}
 
+// Preserve the normal random start while validating the plan before granting property.
+bool GameState::fillPlayerStartingProperty()
+{
+	const auto buildingsWithBases = getStartingBaseBuildings();
 	if (buildingsWithBases.empty())
 	{
 		LogError("City map has no buildings with valid base layouts");
+		return false;
 	}
+	std::uniform_int_distribution<int> bldDist(0, static_cast<int>(buildingsWithBases.size()) - 1);
+	auto bld = buildingsWithBases[bldDist(rng)];
+	StartingBaseLayout layout(*this, *bld->base_layout);
+	if (!layout.randomPlace(*this))
+	{
+		LogError("Starting facilities do not fit in {0}", bld.id);
+		return false;
+	}
+	return fillPlayerStartingProperty(bld, layout);
+}
 
-	std::uniform_int_distribution<int> bldDist(0, buildingsWithBases.size() - 1);
+// Grant the normal starting property only after the selected layout has been built.
+bool GameState::fillPlayerStartingProperty(StateRef<Building> bld, const StartingBaseLayout &layout)
+{
+	if (!bld || !bld->base_layout || bld->initialInfiltration)
+	{
+		return false;
+	}
+	auto base = layout.build(*this, bld);
+	if (!base)
+	{
+		return false;
+	}
+	setCurrentCity({this, "CITYMAP_HUMAN"});
 
-	auto bld = buildingsWithBases[bldDist(this->rng)];
-
-	auto base = mksp<Base>(*this, StateRef<Building>{this, bld});
-	base->startingBase(*this);
 	base->name = "Base " + Strings::fromInteger(this->player_bases.size() + 1);
 	this->player_bases[Base::getPrefix() + Strings::fromInteger(this->player_bases.size() + 1)] =
 	    base;
@@ -788,6 +816,7 @@ void GameState::fillPlayerStartingProperty()
 
 	Vec2<int> buildingCenter = (bldBounds.p0 + bldBounds.p1) / 2;
 	bld->city->cityViewScreenCenter = {buildingCenter.x, buildingCenter.y, 1.0f};
+	return true;
 }
 
 void GameState::invasion()

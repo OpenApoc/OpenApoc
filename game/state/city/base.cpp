@@ -4,6 +4,7 @@
 #include "game/state/city/building.h"
 #include "game/state/city/city.h"
 #include "game/state/city/facility.h"
+#include "game/state/city/startingbaselayout.h"
 #include "game/state/city/vehicle.h"
 #include "game/state/gameevent.h"
 #include "game/state/gamestate.h"
@@ -14,7 +15,7 @@
 #include "game/state/rules/city/vequipmenttype.h"
 #include "game/state/shared/organisation.h"
 #include "library/strings_format.h"
-#include <random>
+#include <algorithm>
 
 namespace OpenApoc
 {
@@ -54,20 +55,26 @@ template <> const UString &StateObject<Base>::getId(const GameState &state, cons
 	return emptyString;
 }
 
-Base::Base(GameState &state, StateRef<Building> building) : building(building)
+// Set up the grid independently so the editor can use the normal placement rules.
+Base::Base(const BaseLayout &layout)
 {
 	corridors = std::vector<std::vector<bool>>(SIZE, std::vector<bool>(SIZE, false));
-	for (auto &rect : building->base_layout->baseCorridors)
+	for (const auto &rect : layout.baseCorridors)
 	{
-		for (int x = rect.p0.x; x < rect.p1.x; ++x)
+		for (int x = std::max(0, rect.p0.x); x < std::min(SIZE, rect.p1.x); ++x)
 		{
-			for (int y = rect.p0.y; y < rect.p1.y; ++y)
+			for (int y = std::max(0, rect.p0.y); y < std::min(SIZE, rect.p1.y); ++y)
 			{
 				corridors[x][y] = true;
 			}
 		}
 	}
-	StateRef<FacilityType> type = {&state, FacilityType::getPrefix() + "ACCESS_LIFT"};
+}
+
+Base::Base(GameState &state, StateRef<Building> building) : Base(*building->base_layout)
+{
+	this->building = building;
+	StateRef<FacilityType> type = {&state, ACCESS_LIFT_ID};
 	if (canBuildFacility(type, building->base_layout->baseLift, true) != BuildError::NoError)
 	{
 		LogError("Building {0} has invalid lift location", building->name);
@@ -173,89 +180,19 @@ sp<Facility> Base::getFacility(Vec2<int> pos) const
 	return nullptr;
 }
 
-static bool randomlyPlaceFacility(GameState &state, Base &base, StateRef<FacilityType> facility)
-{
-
-	std::vector<Vec2<int>> possible_positions;
-	for (int y = 0; y < base.SIZE; y++)
-	{
-		for (int x = 0; x < base.SIZE; x++)
-		{
-			Vec2<int> position{x, y};
-			if (base.canBuildFacility(facility, position, true) == Base::BuildError::NoError)
-			{
-				possible_positions.push_back(position);
-			}
-		}
-	}
-	if (possible_positions.empty())
-	{
-		return false;
-	}
-	std::uniform_int_distribution<int> positionDistribution(0, (int)possible_positions.size() - 1);
-	auto position = possible_positions[positionDistribution(state.rng)];
-	if (base.canBuildFacility(facility, position, true) == Base::BuildError::NoError)
-	{
-		base.buildFacility(state, facility, position, true);
-		return true;
-	}
-	else
-	{
-		LogError("Position {0} in base in possible list but failed to build", position);
-		return false;
-	}
-}
-
-static bool tryToPlaceInitialFacilities(GameState &state, Base &base)
-{
-	for (auto &facilityTypePair : state.initial_facilities)
-	{
-		StateRef<FacilityType> facilityType{&state, facilityTypePair.first};
-		auto count = facilityTypePair.second;
-		for (unsigned int i = 0; i < count; i++)
-		{
-			if (!randomlyPlaceFacility(state, base, facilityType))
-			{
-				return false;
-			}
-		}
-	}
-	return true;
-}
-
 void Base::startingBase(GameState &state)
 {
-	while (!tryToPlaceInitialFacilities(state, *this))
+	StartingBaseLayout layout(state, *building->base_layout);
+	if (!layout.randomPlace(state) || !layout.applyTo(state, *this))
 	{
-		LogInfo("Failed to place facilities, trying again");
-		// Cleanup the partially-placed base
-		for (int y = 0; y < this->SIZE; y++)
-		{
-			for (int x = 0; x < this->SIZE; x++)
-			{
-				this->destroyFacility(state, {x, y});
-			}
-		}
-		// There always must be a single 'access lift' base module even if everything else has been
-		// removed
-		if (this->facilities.size() > 1)
-		{
-			LogError("Failed to cleanup facilities after unsuccessful random place");
-		}
-		if (this->facilities.empty())
-		{
-			LogError("No access lift after facility cleanup after unsuccessful random place");
-		}
-		if (this->facilities[0]->type->fixed != true)
-		{
-			LogError("Remaining facility after cleanup not an access lift?");
-		}
+		LogError("Starting facilities do not fit in {0}", building.id);
 	}
 }
 
 Base::BuildError Base::canBuildFacility(StateRef<FacilityType> type, Vec2<int> pos, bool free) const
 {
-	if (pos.x < 0 || pos.y < 0 || pos.x + type->size > SIZE || pos.y + type->size > SIZE)
+	if (!type || type->size < 1 || type->size > SIZE || pos.x < 0 || pos.y < 0 ||
+	    pos.x > SIZE - type->size || pos.y > SIZE - type->size)
 	{
 		return BuildError::OutOfBounds;
 	}
