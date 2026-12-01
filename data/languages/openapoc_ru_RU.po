@@ -13,3 +13,72 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
+
+msgid "Auto Layout"
+msgstr "Авторасстановка"
+
+msgid "Back"
+msgstr "Назад"
+
+msgid "Cannot place that facility here."
+msgstr "Здесь нельзя разместить это помещение."
+
+msgid "Choose Your Starting Base Location"
+msgstr "Выберите расположение стартовой базы"
+
+msgid "Could not fit the starting facilities."
+msgstr "Не удалось разместить все помещения."
+
+msgid "Could not start the campaign. See the log for details."
+msgstr "Не удалось начать кампанию. Подробности в журнале."
+
+msgid "Custom Starting Base"
+msgstr "Настройка стартовой базы"
+
+msgid "Custom Starting Base: {0}"
+msgstr "Настройка стартовой базы: {0}"
+
+msgid "Facilities remaining: {0}"
+msgstr "Осталось помещений: {0}"
+
+msgid "Left-click to place a facility. Right-click to pick one up."
+msgstr "Левая кнопка размещает помещение, правая убирает его."
+
+msgid "New Game"
+msgstr "Новая игра"
+
+msgid "No building can fit the starting facilities."
+msgstr "Нет зданий, в которых поместятся все помещения."
+
+msgid "Off"
+msgstr "Выкл."
+
+msgid "On"
+msgstr "Вкл."
+
+msgid "Plan Your Starting Base"
+msgstr "Планировка стартовой базы"
+
+msgid "Random"
+msgstr "Случайно"
+
+msgid "Ready to start"
+msgstr "Всё готово к началу"
+
+msgid "Reset"
+msgstr "Сбросить"
+
+msgid "Slums"
+msgstr "Трущобы"
+
+msgid "Start Game"
+msgstr "Начать игру"
+
+msgid "Starting Facilities"
+msgstr "Стартовые помещения"
+
+msgid "Warehouses"
+msgstr "Склады"
+
+msgid "{0} x{1}"
+msgstr "{0} x{1}"

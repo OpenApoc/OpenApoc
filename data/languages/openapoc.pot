@@ -1836,3 +1836,72 @@ msgstr ""
 
 msgid "Weekly cost"
 msgstr ""
+
+msgid "Auto Layout"
+msgstr ""
+
+msgid "Back"
+msgstr ""
+
+msgid "Cannot place that facility here."
+msgstr ""
+
+msgid "Choose Your Starting Base Location"
+msgstr ""
+
+msgid "Could not fit the starting facilities."
+msgstr ""
+
+msgid "Could not start the campaign. See the log for details."
+msgstr ""
+
+msgid "Custom Starting Base"
+msgstr ""
+
+msgid "Custom Starting Base: {0}"
+msgstr ""
+
+msgid "Facilities remaining: {0}"
+msgstr ""
+
+msgid "Left-click to place a facility. Right-click to pick one up."
+msgstr ""
+
+msgid "New Game"
+msgstr ""
+
+msgid "No building can fit the starting facilities."
+msgstr ""
+
+msgid "Off"
+msgstr ""
+
+msgid "On"
+msgstr ""
+
+msgid "Plan Your Starting Base"
+msgstr ""
+
+msgid "Random"
+msgstr ""
+
+msgid "Ready to start"
+msgstr ""
+
+msgid "Reset"
+msgstr ""
+
+msgid "Slums"
+msgstr ""
+
+msgid "Start Game"
+msgstr ""
+
+msgid "Starting Facilities"
+msgstr ""
+
+msgid "Warehouses"
+msgstr ""
+
+msgid "{0} x{1}"
+msgstr ""
