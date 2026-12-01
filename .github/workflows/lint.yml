@@ -5,8 +5,8 @@ on: [push, pull_request]
 env:
   # Customize the CMake build type here (Release, Debug, RelWithDebInfo, etc.)
   BUILD_TYPE: Release
-  CLANG_FORMAT: clang-format-18
-  CLANG_TIDY: clang-tidy-18
+  CLANG_FORMAT: clang-format-21
+  CLANG_TIDY: clang-tidy-21
 
 jobs:
   build:
