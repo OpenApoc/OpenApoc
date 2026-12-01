@@ -3137,7 +3137,7 @@ bool BattleView::handleKeyDown(Event *e)
 		switch (e->keyboard().KeyCode)
 		{
 			// Force re-link supports
-			case SDLK_f:
+			case SDLK_F:
 			{
 				auto t = getSelectedTilePosition();
 				auto &map = *battle.map;
@@ -3159,13 +3159,13 @@ bool BattleView::handleKeyDown(Event *e)
 				return true;
 			}
 			// Reveal map
-			case SDLK_r:
+			case SDLK_R:
 			{
 				revealWholeMap = !revealWholeMap;
 				return true;
 			}
 			//  Reset ai movement order
-			case SDLK_q:
+			case SDLK_Q:
 			{
 				for (auto &u : battle.units)
 				{
@@ -3185,7 +3185,7 @@ bool BattleView::handleKeyDown(Event *e)
 				return true;
 			}
 			// Stun units
-			case SDLK_s:
+			case SDLK_S:
 			{
 				bool inverse = modifierLShift || modifierRShift;
 				bool local = !(modifierLCtrl || modifierRCtrl);
@@ -3209,7 +3209,7 @@ bool BattleView::handleKeyDown(Event *e)
 				return true;
 			}
 			// Retreat units
-			case SDLK_k:
+			case SDLK_K:
 			{
 				bool inverse = modifierLShift || modifierRShift;
 				bool local = !(modifierLCtrl || modifierRCtrl);
@@ -3235,7 +3235,7 @@ bool BattleView::handleKeyDown(Event *e)
 				return true;
 			}
 			// Panic / Amplify psi
-			case SDLK_p:
+			case SDLK_P:
 			{
 				if (modifierLShift || modifierRShift)
 				{
@@ -3266,7 +3266,7 @@ bool BattleView::handleKeyDown(Event *e)
 				return true;
 			}
 			// Heal everybody
-			case SDLK_h:
+			case SDLK_H:
 			{
 				LogWarning("Heals for everybody!");
 				for (auto &u : battle.units)
@@ -3286,7 +3286,7 @@ bool BattleView::handleKeyDown(Event *e)
 				return true;
 			}
 			// Restore TUs
-			case SDLK_t:
+			case SDLK_T:
 			{
 				LogWarning("Restoring TU");
 				for (auto &u : battle.units)
@@ -3301,7 +3301,7 @@ bool BattleView::handleKeyDown(Event *e)
 				return true;
 			}
 			// End turn TB
-			case SDLK_e:
+			case SDLK_E:
 				if (battle.mode == Battle::Mode::TurnBased)
 				{
 					battle.interruptUnits.clear();
@@ -3358,10 +3358,10 @@ bool BattleView::handleKeyDown(Event *e)
 	{
 		switch (e->keyboard().KeyCode)
 		{
-			case SDLK_v:
+			case SDLK_V:
 				baseForm->findControl("BUTTON_LAYERING")->click();
 				return true;
-			case SDLK_c:
+			case SDLK_C:
 				baseForm->findControl("BUTTON_FOLLOW_AGENT")->click();
 				return true;
 			case SDLK_F9:
@@ -3397,7 +3397,7 @@ bool BattleView::handleKeyDown(Event *e)
 			case SDLK_BACKSPACE:
 				baseForm->findControl("BUTTON_KNEEL")->click();
 				return true;
-			case SDLK_m:
+			case SDLK_M:
 				baseForm->findControl("BUTTON_SHOW_LOG")->click();
 				return true;
 			case SDLK_HOME:
@@ -3536,31 +3536,31 @@ bool BattleView::handleKeyDown(Event *e)
 					activeTab->findControl("BUTTON_LEFT_HAND_DROP")->click();
 				}
 				return true;
-			case SDLK_QUOTE:
+			case SDLK_APOSTROPHE:
 				if (activeTab == mainTab)
 				{
 					activeTab->findControl("BUTTON_RIGHT_HAND_DROP")->click();
 				}
 				return true;
-			case SDLK_y:
+			case SDLK_Y:
 				if (activeTab == primingTab)
 				{
 					activeTab->findControl("BUTTON_OK")->click();
 				}
 				return true;
-			case SDLK_n:
+			case SDLK_N:
 				if (activeTab == primingTab)
 				{
 					activeTab->findControl("BUTTON_CANCEL")->click();
 				}
 				return true;
-			case SDLK_e:
+			case SDLK_E:
 				if (battle.mode == Battle::Mode::TurnBased)
 				{
 					baseForm->findControl("BUTTON_ENDTURN")->click();
 				}
 				return true;
-			case SDLK_s:
+			case SDLK_S:
 				if (!(modifierLCtrl || modifierRCtrl))
 				{
 					break;
@@ -3572,7 +3572,7 @@ bool BattleView::handleKeyDown(Event *e)
 				fw().stageQueueCommand(
 				    {StageCmd::Command::PUSH, mksp<SaveMenu>(SaveMenuAction::Save, state)});
 				return true;
-			case SDLK_l:
+			case SDLK_L:
 				if (activeTab == notMyTurnTab)
 				{
 					return true;
@@ -3580,7 +3580,7 @@ bool BattleView::handleKeyDown(Event *e)
 				fw().stageQueueCommand(
 				    {StageCmd::Command::PUSH, mksp<SaveMenu>(SaveMenuAction::Load, state)});
 				return true;
-			case SDLK_j:
+			case SDLK_J:
 			{
 				if (!battle.battleViewSelectedUnits.empty())
 				{

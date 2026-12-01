@@ -1,6 +1,6 @@
 # OpenApocalypse [![Tweet](https://img.shields.io/twitter/url/http/shields.io.svg?style=social)](https://twitter.com/intent/tweet?text=Are%20you%20a%20fan%20of%20X-Com%20Apocalypse?%20OpenApoc%20is%20a%20clone%20of%20this%20great%20game%20-%20contribute!%20https://github.com/OpenApoc/OpenApoc&hashtags=games,openapoc,xcom)
 
-> OpenApoc is an open-source re-implementation of the original [X-COM: Apocalypse](https://www.ufopaedia.org/index.php/Apocalypse), that requires the original files to run, licensed under the GPL3 and written in C++ / SDL2. It was originally founded by PmProg in July 2014, and has since grown a significant [community](https://www.ufopaedia.org/index.php/Credits_(OpenApoc)).
+> OpenApoc is an open-source re-implementation of the original [X-COM: Apocalypse](https://www.ufopaedia.org/index.php/Apocalypse), that requires the original files to run, licensed under the GPL3 and written in C++ / SDL3. It was originally founded by PmProg in July 2014, and has since grown a significant [community](https://www.ufopaedia.org/index.php/Credits_(OpenApoc)).
 
 [![Windows Build Status](https://img.shields.io/appveyor/build/OpenApoc/openapoc?branch=master&label=AppVeyor%20Windows&logo=appveyor&logoColor=ffffff&labelColor=282828)](https://ci.appveyor.com/project/openapoc/openapoc/branch/master)
 [![Openapoc issues](https://img.shields.io/github/issues-raw/OpenApoc/OpenApoc?color=1182c3&logo=GitHub&labelColor=282828)](https://github.com/openapoc/openapoc/issues)
@@ -69,7 +69,7 @@ Please use [Discord](https://discord.gg/f8Rayre) for contributing and FAQ.
 OpenApocalypse is built leveraging a number of libraries - to provide needed functionality (and save us the time of implementing it badly ourselves). 
 Note: The following libraries will be fetched and built with vcpkg in a later step, ensuring you get the correct version.
 
-* [SDL2](https://www.libsdl.org)
+* [SDL3](https://www.libsdl.org) - version 3.2.12 or newer
 * [Boost](https://boost.org) - We specifially use the 'locale' library, used for localisation, 'algorithm' for some small stuff in string handling, 'program-options' for settings management, 'date-time' for some formatting, and parts of 'UUID' and 'CRC' for their hash functions and some temporary filename stuff.
 * [Qt](https://www.qt.io/) - needed for the launcher, can be disabled with 'BUILD_LAUNCHER'.
 * [Libunwind](https://nongnu.org/libunwind/download.html) - debug backtracing on linux - not needed on windows.
@@ -98,18 +98,18 @@ The following libraries are also used, but are shipped as submodules in the repo
 git submodule update --init --recursive
 ```
 
-* All the other dependencies (Boost, SDL2, Qt) need to be supplied separately. Install [Vcpkg](https://github.com/Microsoft/vcpkg) and integrate with Visual Studio. If you'd rather install them manually, run the following command:
+* All the other dependencies (Boost, SDL3, Qt) need to be supplied separately. Install [Vcpkg](https://github.com/Microsoft/vcpkg) and integrate with Visual Studio. If you'd rather install them manually, run the following command:
 
   * For x64 builds:
 
 ```cmd
-vcpkg --triplet x64-windows install sdl2 boost-locale boost-program-options boost-uuid boost-crc qt-base6-dev libvorbis
+vcpkg --triplet x64-windows install sdl3 boost-locale boost-program-options boost-uuid boost-crc qt-base6-dev libvorbis
 ```
 
   * For x86 builds:
 
 ```cmd
-vcpkg --triplet x86-windows install sdl2 boost-locale boost-program-options boost-uuid boost-crc qt-base6-dev libvorbis
+vcpkg --triplet x86-windows install sdl3 boost-locale boost-program-options boost-uuid boost-crc qt-base6-dev libvorbis
 ```
 
   * For list of all supported by Vcpkg architectures: `vcpkg help triplet`
@@ -141,23 +141,23 @@ vcpkg --triplet x86-windows install sdl2 boost-locale boost-program-options boos
 
 depending on your Linux-distro:
 
-* On Ubuntu, install the following packages:
+* On Ubuntu (25.04 or newer, older releases do not package SDL3 and need it built from source), install the following packages:
 
 ```sh
-sudo apt-get install libsdl2-dev cmake build-essential git libunwind8-dev libboost-locale-dev libboost-program-options-dev qt6-base-dev libvorbis-dev
+sudo apt-get install libsdl3-dev cmake build-essential git libunwind8-dev libboost-locale-dev libboost-program-options-dev qt6-base-dev libvorbis-dev
 ```
 
 * On Mageia, install the following packages as root:
 
 ```sh
-urpmi "cmake(sdl2)" libstdc++-static-devel boost-devel boost unwind-devel task-c++-devel cmake git qt6-devel libvorbis-devel
+urpmi "cmake(sdl3)" libstdc++-static-devel boost-devel boost unwind-devel task-c++-devel cmake git qt6-devel libvorbis-devel
 ```
 
 * On Fedora or other RedHat distro, install the folowing packages as root:
 
 ```sh
 yum groupinstall "Development Tools" "Development Libraries"
-yum install git SDL2-devel cmake libunwind-devel qt6-qtbase-devel libvorbis-devel
+yum install git SDL3-devel cmake libunwind-devel qt6-qtbase-devel libvorbis-devel
 ```
 
 
@@ -228,7 +228,7 @@ git submodule update --init --recursive
 * Use the homebrew install the following dependencies:
 
 ```sh
-brew install cmake boost pkg-config sdl2 qt@6 libvorbis
+brew install cmake boost pkg-config sdl3 qt@6 libvorbis
 ```
 
 * Add the Qt install to path.

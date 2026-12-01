@@ -128,8 +128,8 @@ void TextEdit::eventOccured(Event *e)
 						fw().textStopInput();
 						raiseEvent(FormEventType::TextEditFinish);
 						break;
-					case SDLK_v: // CTRL+V
-						if (e->forms().KeyInfo.Modifiers & KMOD_CTRL)
+					case SDLK_V: // CTRL+V
+						if (e->forms().KeyInfo.Modifiers & SDL_KMOD_CTRL)
 						{
 							U32String clipboard = to_u32string(fw().textGetClipboard());
 

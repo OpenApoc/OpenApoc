@@ -3,8 +3,7 @@
 #include "framework/sound_interface.h"
 #include "library/sp.h"
 #include "library/vec.h"
-#include <SDL.h>
-#include <SDL_audio.h>
+#include <SDL3/SDL.h>
 #include <algorithm>
 #include <functional>
 #include <list>
@@ -32,53 +31,44 @@ struct MusicData
 	unsigned int sample_position; // in bytes
 };
 
-// 'samples' must already be large enough to contain the full output size
+// 'samples' holds the input data on entry, and the converted data on return
 static bool ConvertAudio(AudioFormat input_format, SDL_AudioSpec &output_spec, int input_size_bytes,
                          std::vector<unsigned char> &samples)
 {
-	SDL_AudioCVT cvt;
-	SDL_AudioFormat sdl_input_format;
+	SDL_AudioSpec input_spec;
 	switch (input_format.format)
 	{
 		case AudioFormat::SampleFormat::PCM_SINT16:
-			sdl_input_format = AUDIO_S16LSB;
+			input_spec.format = SDL_AUDIO_S16LE;
 			break;
 		case AudioFormat::SampleFormat::PCM_UINT8:
-			sdl_input_format = AUDIO_U8;
+			input_spec.format = SDL_AUDIO_U8;
 			break;
 		default:
 			LogWarning("Unknown input sample format");
 			return false;
 	}
+	input_spec.channels = input_format.channels;
+	input_spec.freq = input_format.frequency;
 
-	int ret =
-	    SDL_BuildAudioCVT(&cvt, sdl_input_format, input_format.channels, input_format.frequency,
-	                      output_spec.format, output_spec.channels, output_spec.freq);
-	if (ret < 0)
-	{
-		LogWarning("Failed to build AudioCVT");
-		return false;
-	}
-	else if (ret == 0)
+	if (input_spec.format == output_spec.format && input_spec.channels == output_spec.channels &&
+	    input_spec.freq == output_spec.freq)
 	{
 		// No conversion needed
 		return true;
 	}
-	else
+
+	Uint8 *converted = nullptr;
+	int converted_len = 0;
+	if (!SDL_ConvertAudioSamples(&input_spec, samples.data(), input_size_bytes, &output_spec,
+	                             &converted, &converted_len))
 	{
-		cvt.len = input_size_bytes;
-		size_t neededSize = std::max(1, cvt.len_mult) * cvt.len;
-		if (samples.size() < neededSize)
-		{
-			LogInfo("Expanding sample output buffer from {0} to {1} bytes", samples.size(),
-			        neededSize);
-			samples.resize(neededSize);
-		}
-		cvt.buf = (Uint8 *)samples.data();
-		SDL_ConvertAudio(&cvt);
-		samples.resize(cvt.len_cvt);
-		return true;
+		LogWarning("Failed to convert audio: {0}", SDL_GetError());
+		return false;
 	}
+	samples.assign(converted, converted + converted_len);
+	SDL_free(converted);
+	return true;
 }
 
 class SDLSampleData : public BackendSampleData
@@ -99,7 +89,8 @@ class SDLSampleData : public BackendSampleData
 	std::vector<unsigned char> samples;
 };
 
-static void unwrap_callback(void *userdata, Uint8 *stream, int len);
+static void unwrap_callback(void *userdata, SDL_AudioStream *stream, int additional_amount,
+                            int total_amount);
 
 class SDLRawBackend : public SoundBackend
 {
@@ -117,8 +108,9 @@ class SDLRawBackend : public SoundBackend
 
 	std::list<SampleData> live_samples;
 
-	SDL_AudioDeviceID devID;
+	SDL_AudioStream *stream = nullptr;
 	SDL_AudioSpec output_spec;
+	std::vector<Uint8> mix_buffer;
 	AudioFormat preferred_format;
 
 	sp<MusicData> current_music_data;
@@ -195,8 +187,7 @@ class SDLRawBackend : public SoundBackend
 
 		if (this->current_music_data || !this->music_queue.empty())
 		{
-			int int_music_volume =
-			    clamp((int)lrint(this->overall_volume * this->music_volume * 128.0f), 0, 128);
+			float music_mix_volume = clamp(this->overall_volume * this->music_volume, 0.0f, 1.0f);
 			int music_bytes = 0;
 			while (music_bytes < len)
 			{
@@ -215,11 +206,10 @@ class SDLRawBackend : public SoundBackend
 				int bytes_from_this_chunk =
 				    std::min(len - music_bytes, (int)(this->current_music_data->samples.size() -
 				                                      this->current_music_data->sample_position));
-				SDL_MixAudioFormat(stream + music_bytes,
-				                   this->current_music_data->samples.data() +
-				                       this->current_music_data->sample_position,
-				                   this->output_spec.format, bytes_from_this_chunk,
-				                   int_music_volume);
+				SDL_MixAudio(stream + music_bytes,
+				             this->current_music_data->samples.data() +
+				                 this->current_music_data->sample_position,
+				             this->output_spec.format, bytes_from_this_chunk, music_mix_volume);
 				music_bytes += bytes_from_this_chunk;
 				this->current_music_data->sample_position += bytes_from_this_chunk;
 				LogAssert(this->current_music_data->sample_position <=
@@ -235,9 +225,8 @@ class SDLRawBackend : public SoundBackend
 		auto sampleIt = this->live_samples.begin();
 		while (sampleIt != this->live_samples.end())
 		{
-			int int_sample_volume = clamp(
-			    (int)lrint(this->overall_volume * this->sound_volume * sampleIt->gain * 128.0f), 0,
-			    128);
+			float sample_mix_volume =
+			    clamp(this->overall_volume * this->sound_volume * sampleIt->gain, 0.0f, 1.0f);
 			auto sampleData =
 			    std::dynamic_pointer_cast<SDLSampleData>(sampleIt->sample->backendData);
 			if (!sampleData)
@@ -257,13 +246,24 @@ class SDLRawBackend : public SoundBackend
 
 			unsigned bytes_to_mix =
 			    std::min(len, (int)(sampleData->samples.size() - sampleIt->sample_position));
-			SDL_MixAudioFormat(stream, sampleData->samples.data() + sampleIt->sample_position,
-			                   this->output_spec.format, bytes_to_mix, int_sample_volume);
+			SDL_MixAudio(stream, sampleData->samples.data() + sampleIt->sample_position,
+			             this->output_spec.format, bytes_to_mix, sample_mix_volume);
 			sampleIt->sample_position += bytes_to_mix;
 			LogAssert(sampleIt->sample_position <= sampleData->samples.size());
 
 			sampleIt++;
 		}
+	}
+
+	// Called by SDL (with the stream locked) when the device needs more data
+	void streamCallback(SDL_AudioStream *stream, int len)
+	{
+		// Always provide whole frames
+		const int frame_size = SDL_AUDIO_FRAMESIZE(this->output_spec);
+		len = ((len + frame_size - 1) / frame_size) * frame_size;
+		this->mix_buffer.resize(len);
+		this->mixingCallback(this->mix_buffer.data(), len);
+		SDL_PutAudioStreamData(stream, this->mix_buffer.data(), len);
 	}
 
 	bool isValid() const { return valid; }
@@ -278,51 +278,54 @@ class SDLRawBackend : public SoundBackend
 		preferred_format.frequency = 22050;
 		LogInfo("Current audio driver: {0}", SDL_GetCurrentAudioDriver());
 		LogWarning("Changing audio drivers is not currently implemented!");
-		int numDevices = SDL_GetNumAudioDevices(0); // Request playback devices only
+		int numDevices = 0;
+		SDL_AudioDeviceID *devices = SDL_GetAudioPlaybackDevices(&numDevices);
 
 		LogInfo("Number of audio devices: {0}", numDevices);
 		if (numDevices < 1)
 		{
+			SDL_free(devices);
 			LogWarning("No audio devices found!");
 			valid = false;
 			return;
 		}
 		for (int i = 0; i < numDevices; ++i)
 		{
-			LogInfo("Device {0}: {1}", i, SDL_GetAudioDeviceName(i, 0));
+			LogInfo("Device {0}: {1}", i, SDL_GetAudioDeviceName(devices[i]));
 		}
-		LogWarning(
-		    "Selecting audio devices not currently implemented! Selecting first available device.");
-		const char *deviceName = SDL_GetAudioDeviceName(0, 0);
-		LogInfo("Using audio device: {0}", deviceName);
-		SDL_AudioSpec wantFormat;
-		wantFormat.channels = 2;
-		wantFormat.format = AUDIO_S16LSB;
-		wantFormat.freq = 22050;
-		wantFormat.samples = 512;
-		wantFormat.callback = unwrap_callback;
-		wantFormat.userdata = this;
-		devID = SDL_OpenAudioDevice(
-		    nullptr, // "NULL" here is a 'reasonable default', which uses the platform default when
-		             // available
-		    0,       // capturing is not supported
-		    &wantFormat, &output_spec,
-		    SDL_AUDIO_ALLOW_ANY_CHANGE); // hopefully we'll get a sane output format
-		if (devID == 0)
+		SDL_free(devices);
+		LogWarning("Selecting audio devices not currently implemented! Selecting default device.");
+
+		// We always mix in this format, SDL converts it to whatever the device uses
+		output_spec.channels = 2;
+		output_spec.format = SDL_AUDIO_S16LE;
+		output_spec.freq = 22050;
+		stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &output_spec,
+		                                   unwrap_callback, this);
+		if (!stream)
 		{
 			LogWarning("Failed to open audio device: {0}", SDL_GetError());
 			valid = false;
 			return;
 		}
-		SDL_PauseAudioDevice(devID, 0); // Run at once?
 
-		LogWarning(
-		    "Audio output format: Channels {0}, format: {1} {2} {3} {4}bit, freq {5}, samples {6}",
-		    (int)output_spec.channels,
-		    SDL_AUDIO_ISSIGNED(output_spec.format) ? "signed" : "unsigned",
-		    SDL_AUDIO_ISFLOAT(output_spec.format) ? "float" : "int",
-		    SDL_AUDIO_ISBIGENDIAN(output_spec.format) ? "BE" : "LE",
-		    SDL_AUDIO_BITSIZE(output_spec.format), (int)output_spec.freq, (int)output_spec.samples);
+		SDL_AudioDeviceID devID = SDL_GetAudioStreamDevice(stream);
+		LogInfo("Using audio device: {0}", SDL_GetAudioDeviceName(devID));
+		SDL_AudioSpec device_spec;
+		int device_sample_frames = 0;
+		if (SDL_GetAudioDeviceFormat(devID, &device_spec, &device_sample_frames))
+		{
+			LogWarning("Audio device format: Channels {0}, format: {1} {2} {3} {4}bit, freq {5}, "
+			           "samples {6}",
+			           (int)device_spec.channels,
+			           SDL_AUDIO_ISSIGNED(device_spec.format) ? "signed" : "unsigned",
+			           SDL_AUDIO_ISFLOAT(device_spec.format) ? "float" : "int",
+			           SDL_AUDIO_ISBIGENDIAN(device_spec.format) ? "BE" : "LE",
+			           SDL_AUDIO_BITSIZE(device_spec.format), (int)device_spec.freq,
+			           device_sample_frames);
+		}
+
+		SDL_ResumeAudioStreamDevice(stream);
 		valid = true;
 	}
 	void playSample(sp<Sample> sample, float gain) override
@@ -386,13 +389,18 @@ class SDLRawBackend : public SoundBackend
 
 	~SDLRawBackend() override
 	{
-		// Lock the device and stop any outstanding music threads to ensure everything is dead
-		// before destroying the device
-		SDL_LockAudioDevice(devID);
-		SDL_PauseAudioDevice(devID, 1);
+		// Pause the device (which waits for any running callback to finish) and stop any
+		// outstanding music threads to ensure everything is dead before destroying the device
+		if (stream)
+		{
+			SDL_PauseAudioStreamDevice(stream);
+		}
 		this->stopMusic();
-		SDL_UnlockAudioDevice(devID);
-		SDL_CloseAudioDevice(devID);
+		if (stream)
+		{
+			// This also closes the device opened by SDL_OpenAudioDeviceStream()
+			SDL_DestroyAudioStream(stream);
+		}
 		SDL_QuitSubSystem(SDL_INIT_AUDIO);
 	}
 
@@ -434,10 +442,15 @@ class SDLRawBackend : public SoundBackend
 	}
 };
 
-void unwrap_callback(void *userdata, Uint8 *stream, int len)
+void unwrap_callback(void *userdata, SDL_AudioStream *stream, int additional_amount,
+                     int total_amount [[maybe_unused]])
 {
+	if (additional_amount <= 0)
+	{
+		return;
+	}
 	auto backend = reinterpret_cast<SDLRawBackend *>(userdata);
-	backend->mixingCallback(stream, len);
+	backend->streamCallback(stream, additional_amount);
 }
 
 class SDLRawBackendFactory : public SoundBackendFactory
@@ -446,10 +459,9 @@ class SDLRawBackendFactory : public SoundBackendFactory
 	SoundBackend *create(int concurrent_sample_count) override
 	{
 		LogWarning("Creating SDLRaw sound backend (Might have issues!)");
-		int ret = SDL_InitSubSystem(SDL_INIT_AUDIO);
-		if (ret < 0)
+		if (!SDL_InitSubSystem(SDL_INIT_AUDIO))
 		{
-			LogWarning("Failed to init SDL_AUDIO ({0}) - {1}", ret, SDL_GetError());
+			LogWarning("Failed to init SDL_AUDIO - {0}", SDL_GetError());
 			return nullptr;
 		}
 		// We do sw mixing so can support "any" concurrent sample count (though realistically
