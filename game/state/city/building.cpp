@@ -135,9 +135,30 @@ unsigned Building::countActiveTiles() const
 	return relevantTiles;
 }
 
+int Building::currentStructure() const
+{
+	int structure = 0;
+	for (int z = 0; z < std::min(10, city->map->size.z); z++)
+	{
+		for (int y = bounds.p0.y; y < bounds.p1.y; y++)
+		{
+			for (int x = bounds.p0.x; x < bounds.p1.x; x++)
+			{
+				const auto tile = city->map->getTile(x, y, z);
+				if (tile && tile->presentScenery &&
+				    tile->presentScenery->type->tile_type == SceneryTileType::TileType::General)
+				{
+					structure += tile->presentScenery->type->value;
+				}
+			}
+		}
+	}
+	return structure;
+}
+
 bool Building::isAtLeastTenPercentIntact() const
 {
-	return countActiveTiles() * 10 >= initialPartCount;
+	return currentStructure() * 10 >= originalStructure;
 }
 
 void Building::countDownDetectionTimeOut(unsigned int ticks)

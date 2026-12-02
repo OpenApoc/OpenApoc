@@ -86,6 +86,27 @@ void InitialGameStateExtractor::extractBattlescapeMapFromPath(GameState &state,
 	m->chunk_size = {bdata.chunk_x, bdata.chunk_y, bdata.chunk_z};
 	m->max_battle_size = {bdata.battle_x, bdata.battle_y, bdata.battle_z};
 
+	// The original's sizes by unit count; the map's number is the first two digits of its name
+	{
+		const int mapNumber = std::stoi(dirName.substr(0, 2));
+		if (mapNumber > 0 && mapNumber < (int)this->ufo2p.battle_map_sizes->count())
+		{
+			const auto sizes = this->ufo2p.battle_map_sizes->get(mapNumber);
+			for (int s = 0; s < 3; s++)
+			{
+				if (sizes.size[s][0] > 0 && sizes.size[s][1] > 0 && sizes.size[s][2] > 0)
+				{
+					m->sizes_by_unit_count.emplace_back(sizes.size[s][0], sizes.size[s][1],
+					                                    sizes.size[s][2]);
+				}
+			}
+			if (m->sizes_by_unit_count.size() != 3)
+			{
+				m->sizes_by_unit_count.clear();
+			}
+		}
+	}
+
 	uint8_t north_flag = 0b0001;
 	uint8_t east_flag = 0b0010;
 	uint8_t south_flag = 0b0100;
@@ -395,7 +416,9 @@ InitialGameStateExtractor::extractMapSectors(GameState &state, const UString &ma
 					// values
 					if (los_block->spawn_priority > 0)
 					{
-						los_block->spawn_large_units = ldata.spawn_large == 1 && z_min != z_max;
+						// The original only checks this flag; whether a large unit fits is
+						// checked tile by tile when it is placed
+						los_block->spawn_large_units = ldata.spawn_large == 1;
 						los_block->spawn_walking_units = ldata.spawn_walkers == 1;
 
 						// Bases are special

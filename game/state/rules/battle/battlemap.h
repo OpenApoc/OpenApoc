@@ -46,6 +46,9 @@ class BattleMap : public StateObject<BattleMap>
 
 	Vec3<int> chunk_size = {0, 0, 0};
 	Vec3<int> max_battle_size = {0, 0, 0};
+	// The original's map size in chunks for 0-14, 15-29 and 30+ units (non-civilians plus half the
+	// civilians); empty when not known (doc/first-infestation-spec.md section 7)
+	std::vector<Vec3<int>> sizes_by_unit_count;
 
 	std::map<MapDirection, bool> allow_entrance;
 	std::map<MapDirection, bool> allow_exit;
@@ -93,9 +96,20 @@ class BattleMap : public StateObject<BattleMap>
 	                        StateRef<Building> mission_location_building,
 	                        StateRef<Vehicle> mission_location_vehicle);
 
+	// With originalSize, the map is built at that size (the original's choice by unit count)
 	bool generateMap(std::vector<sp<BattleMapSector>> &sec_map, Vec3<int> &size, GameState &state,
-	                 GenerationSize genSize);
+	                 GenerationSize genSize, const Vec3<int> *originalSize = nullptr);
 
+  public:
+	// The original's size for a battle with this many units (non-civilians, civilians); null when
+	// the map has no size table
+	const Vec3<int> *getOriginalSize(int nonCivilians, int civilians) const;
+	// The original's number of civilians in a battle at this building, given the number of other
+	// units already in it
+	static int getCivilianCount(GameState &state, StateRef<Building> building, int otherUnits);
+	static const int MAX_CIVILIANS_IN_BATTLE = 20;
+
+  private:
 	bool generateBase(std::vector<sp<BattleMapSector>> &sec_map, Vec3<int> &size, GameState &state,
 	                  StateRef<Building> mission_location);
 

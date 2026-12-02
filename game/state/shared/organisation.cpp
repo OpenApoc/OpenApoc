@@ -599,9 +599,9 @@ void Organisation::updateInfiltration(GameState &state)
 		return;
 	}
 
-	// FIXME: Properly read incursions value and difficulty
-	int ufoIncursions = 1;
-	int divizor = 42 - ufoIncursions;
+	// The original divides by 42 - difficulty, so infiltration rises faster at harder levels
+	// (doc/first-infestation-spec.md section 12)
+	int divizor = 42 - state.difficulty;
 
 	// Calculate infiltration modifier
 	int infiltrationModifier = 0;
@@ -616,7 +616,6 @@ void Organisation::updateInfiltration(GameState &state)
 		infiltrationModifier += infiltrationBuilding;
 	}
 	infiltrationModifier /= divizor;
-	infiltrationModifier -= state.difficulty;
 	if (state.gameTime.getHours() % 2)
 	{
 		infiltrationModifier--;

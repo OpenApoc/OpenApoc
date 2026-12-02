@@ -164,13 +164,14 @@ void GameState::initState()
 				}
 			}
 		}
+		// The original's structure total of each intact building (spec section 4)
 		for (auto &b : city->buildings)
 		{
-			b->initialPartCount = 0;
+			b->originalStructure = 0;
 		}
 		for (auto &t : city->initial_tiles)
 		{
-			if (!t.second->isBuildingPart || t.second->commonProperty)
+			if (t.first.z >= 10 || t.second->tile_type != SceneryTileType::TileType::General)
 			{
 				continue;
 			}
@@ -179,7 +180,7 @@ void GameState::initState()
 			{
 				if (b->bounds.within(pos2d))
 				{
-					b->initialPartCount++;
+					b->originalStructure += t.second->value;
 					break;
 				}
 			}

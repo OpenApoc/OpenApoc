@@ -46,6 +46,8 @@ class BuildingFunction : public StateObject<BuildingFunction>
 	int prestige = 0;
 	int infiltrationSpeed = 0;
 	int detectionWeight = 0;
+	// Percentage applied to the civilian score of a battle here (doc/first-infestation-spec.md 7)
+	int civilianPercent = 100;
 	StateRef<UfopaediaEntry> ufopaedia_entry;
 };
 
@@ -111,8 +113,11 @@ class Building : public StateObject<Building>, public std::enable_shared_from_th
 	void moveAllAliensAway(GameState &state);
 	void initBuilding(GameState &state);
 	unsigned countActiveTiles() const;
-	// At least 10% of the building's original parts still stand. The original game requires this
-	// of UFO infiltration and alien movement targets (doc/first-infestation-spec.md 4 and 6).
+	// Sum of the value of the general (non-road, non-tube) scenery over the building's footprint,
+	// levels 0..9, as the original counts it (doc/first-infestation-spec.md section 4)
+	int currentStructure() const;
+	// At least 10% of the building's original structure still stands. The original game requires
+	// this of UFO infiltration and alien movement targets (doc/first-infestation-spec.md 4 and 6).
 	bool isAtLeastTenPercentIntact() const;
 	void updateWorkforce();
 	int calculateIncome() const;
@@ -131,8 +136,9 @@ class Building : public StateObject<Building>, public std::enable_shared_from_th
 	Vec3<int> carEntranceLocation = {-1, -1, -1};
 	std::set<Vec3<int>> landingPadLocations;
 	std::set<Vec3<int>> buildingParts;
-	// Number of building parts the building had before any damage
-	unsigned initialPartCount = 0;
+	// Structure of the intact building: currentStructure() of the city's initial tiles, as the
+	// original computes it at new game (doc/first-infestation-spec.md section 4)
+	int originalStructure = 0;
 };
 
 }; // namespace OpenApoc

@@ -220,6 +220,9 @@ class Battle : public std::enable_shared_from_this<Battle>
 	void loadMessages(GameState &state);
 
 	void initialUnitSpawn(GameState &state);
+	// The original's deployment (doc/first-infestation-spec.md section 7, "Battle set-up"); units
+	// that find no spot are removed. False (nothing removed) if no X-COM unit could be placed
+	bool initialUnitSpawnOriginal(GameState &state);
 
 	void setMode(Mode mode);
 

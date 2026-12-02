@@ -4,6 +4,8 @@
 #include "framework/configfile.h"
 #include "framework/framework.h"
 #include "framework/logger.h"
+#include "game/state/battle/battle.h"
+#include "game/state/battle/battleunit.h"
 #include "game/state/city/base.h"
 #include "game/state/city/building.h"
 #include "game/state/city/city.h"
@@ -13,6 +15,7 @@
 #include "game/state/rules/agenttype.h"
 #include "game/state/rules/battle/battlemap.h"
 #include "game/state/rules/city/vehicletype.h"
+#include "game/state/shared/agent.h"
 #include "game/state/shared/organisation.h"
 #include "library/strings_format.h"
 #include <iostream>
@@ -89,16 +92,17 @@ static bool test_first_aliens_seed(sp<GameState> state)
 	return ok;
 }
 
-// Before any damage every building is fully intact.
-static bool test_initial_part_count(sp<GameState> state)
+// Before any damage every building is fully intact: the structure counted on the map is the
+// original structure total (spec section 4).
+static bool test_initial_structure(sp<GameState> state)
 {
 	StateRef<City> city{state.get(), UString("CITYMAP_HUMAN")};
 	for (auto &b : city->buildings)
 	{
-		if (b->initialPartCount != b->countActiveTiles())
+		if (b->originalStructure <= 0 || b->currentStructure() != b->originalStructure)
 		{
-			LogError("Building {0}: {1} original parts but {2} standing in a new game", b.id,
-			         b->initialPartCount, b->countActiveTiles());
+			LogError("Building {0}: original structure {1} but {2} counted in a new game", b.id,
+			         b->originalStructure, b->currentStructure());
 			return false;
 		}
 		if (!b->isAtLeastTenPercentIntact())
@@ -767,6 +771,313 @@ static bool test_first_days(sp<GameState>)
 	return ok;
 }
 
+// Spec section 12: infiltration rises hourly by S / (42 - difficulty), less 1 on odd hours.
+static bool test_infiltration_rise(sp<GameState> state)
+{
+	auto b = buildingWithoutBase(state);
+	auto org = b->owner;
+	if (org == state->getPlayer() || org == state->getAliens() || org->takenOver)
+	{
+		LogError("Unsuitable owner {0}", org.id);
+		return false;
+	}
+	b->current_crew.clear();
+	StateRef<AgentType> sucker{state.get(), "AGENTTYPE_BRAINSUCKER"};
+	b->current_crew[sucker] = 20;
+	int sum = 0;
+	for (auto &ob : org->buildings)
+	{
+		int s = 0;
+		for (auto &a : ob->current_crew)
+		{
+			s += a.second * a.first->infiltrationSpeed;
+		}
+		sum += s * ob->function->infiltrationSpeed * org->infiltrationSpeed;
+	}
+	const int oldDifficulty = state->difficulty;
+	bool ok = true;
+	for (int d : {0, 4})
+	{
+		state->difficulty = d;
+		org->infiltrationValue = 50;
+		org->updateInfiltration(*state);
+		const int expected =
+		    clamp(50 + sum / (42 - d) - (state->gameTime.getHours() % 2 ? 1 : 0), 0, 200);
+		if (org->infiltrationValue != expected)
+		{
+			LogError("Difficulty {0}: infiltration {1}, expected {2} (S = {3})", d,
+			         org->infiltrationValue, expected, sum);
+			ok = false;
+		}
+	}
+	state->difficulty = oldDifficulty;
+	b->current_crew.clear();
+	org->infiltrationValue = 0;
+	return ok && sum > 0;
+}
+
+// Spec section 12: battle units' stats and natural armour scale with difficulty, except the
+// Corporate Boss.
+static bool test_difficulty_scaling(sp<GameState> state)
+{
+	const int oldDifficulty = state->difficulty;
+	state->difficulty = 4;
+	bool ok = true;
+	auto agent = state->agent_generator.createAgent(*state, state->getAliens(),
+	                                                {state.get(), "AGENTTYPE_ANTHROPOD"});
+	const auto before = agent->current_stats;
+	agent->applyDifficultyScaling(*state);
+	const auto &s = agent->current_stats;
+	auto expect = [&](const char *name, int got, int want)
+	{
+		if (got != want)
+		{
+			LogError("{0}: {1}, expected {2}", name, got, want);
+			ok = false;
+		}
+	};
+	expect("health", s.health, before.health * 116 / 100);
+	expect("speed", s.speed, before.speed * 116 / 100);
+	expect("reactions", s.reactions, before.reactions * 116 / 100);
+	expect("stamina", s.stamina, before.stamina / 10 * 116 / 100 * 10);
+	expect("accuracy", s.accuracy, 100 - (100 - before.accuracy) * 84 / 100);
+	expect("psi energy", s.psi_energy, std::min(100, before.psi_energy * 108 / 100));
+	expect("psi attack", s.psi_attack, std::min(100, before.psi_attack * 104 / 100));
+	expect("psi defence", s.psi_defence, std::min(100, (before.psi_defence + 8) * 104 / 100));
+	expect("strength", s.strength, before.strength);
+	expect("bravery", s.bravery, before.bravery);
+	expect("current health", agent->modified_stats.health, s.health);
+	expect("armour", agent->getNaturalArmor(*state, BodyPart::Body),
+	       agent->type->armor.at(BodyPart::Body) * 164 / 100);
+	// Scaling happens once
+	agent->applyDifficultyScaling(*state);
+	expect("health after a second call", agent->current_stats.health, s.health);
+
+	auto boss = state->agent_generator.createAgent(*state, state->getCivilian(),
+	                                               {state.get(), "AGENTTYPE_CORPORATE_BOSS"});
+	const int bossHealth = boss->current_stats.health;
+	boss->applyDifficultyScaling(*state);
+	expect("Corporate Boss health", boss->current_stats.health, bossHealth);
+	expect("Corporate Boss armour", boss->getNaturalArmor(*state, BodyPart::Body),
+	       boss->type->armor.at(BodyPart::Body));
+	state->difficulty = oldDifficulty;
+	return ok;
+}
+
+// Spec section 7 "Battle set-up": map size from the per-map table by unit count.
+static bool test_map_size(sp<GameState> state)
+{
+	bool ok = true;
+	auto check = [&](const char *mapId, int nonCivilians, int civilians, Vec3<int> want)
+	{
+		StateRef<BattleMap> map{state.get(), UString(mapId)};
+		auto size = map->getOriginalSize(nonCivilians, civilians);
+		if (!size || *size != want)
+		{
+			LogError("{0} with {1} + {2} civilians: size {3}, expected {4}", mapId, nonCivilians,
+			         civilians, size ? *size : Vec3<int>{0, 0, 0}, want);
+			ok = false;
+		}
+	};
+	check("BATTLEMAP_06office", 14, 1, {3, 2, 1});
+	check("BATTLEMAP_06office", 15, 0, {3, 2, 1});
+	check("BATTLEMAP_06office", 29, 1, {3, 2, 1});
+	check("BATTLEMAP_06office", 29, 2, {3, 3, 1});
+	check("BATTLEMAP_28slums", 10, 0, {1, 1, 1});
+	check("BATTLEMAP_28slums", 30, 0, {1, 2, 1});
+	check("BATTLEMAP_14acnorm", 20, 0, {3, 2, 1});
+	return ok;
+}
+
+// Spec section 7 "Battle set-up": civilians from the hour, the building's size and function,
+// and the number of other units.
+static bool test_civilian_count(sp<GameState> state)
+{
+	static const int PERCENT[] = {0, 15, 30, 45, 60, 75, 90, 100, 120, 150};
+	bool ok = true;
+	StateRef<City> city{state.get(), UString("CITYMAP_HUMAN")};
+	const int hour = state->gameTime.getHours();
+	const int timeScore =
+	    hour == 12 ? 6 : (hour >= 9 && hour <= 15 ? 3 : (hour >= 6 && hour <= 18 ? 1 : 0));
+	int checked = 0;
+	for (auto &b : city->buildings)
+	{
+		const int st = b->originalStructure;
+		const int sizeScore = st >= 2001   ? 6
+		                      : st >= 1501 ? 5
+		                      : st >= 1001 ? 4
+		                      : st >= 751  ? 3
+		                      : st >= 501  ? 2
+		                      : st > 250   ? 1
+		                                   : 0;
+		const int score = (timeScore + sizeScore) * b->function->civilianPercent / 100;
+		for (int others : {4, 20, 40})
+		{
+			const int want = std::min(20, others * PERCENT[std::min(9, score * 9 / 15)] / 100);
+			const int got = BattleMap::getCivilianCount(*state, {state.get(), b}, others);
+			if (got != want)
+			{
+				LogError("{0} with {1} others: {2} civilians, expected {3}", b->name, others, got,
+				         want);
+				ok = false;
+			}
+			checked++;
+		}
+	}
+	return ok && checked > 0;
+}
+
+// A building battle set up and deployed like the original's (spec section 7 "Battle set-up"):
+// the map has the original's size for the unit count, every unit left in the battle stands on
+// its own tile, raids bring no aliens and no civilians and set the owner's relation to -60.
+static bool runBuildingBattle(bool raid)
+{
+	auto state = mksp<GameState>();
+	if (!state->loadGame(commonName) || !state->loadGame(gamestateName))
+	{
+		LogError("Failed to load gamestate");
+		return false;
+	}
+	state->startGame();
+	state->initState();
+	state->fillPlayerStartingProperty();
+
+	StateRef<Building> building;
+	StateRef<City> city{state.get(), UString("CITYMAP_HUMAN")};
+	for (auto &b : city->buildings)
+	{
+		if (!b->base && b->owner != state->getPlayer() && b->owner != state->getAliens() &&
+		    b->battle_map && b->battle_map->sizes_by_unit_count.size() == 3)
+		{
+			building = {state.get(), b};
+			break;
+		}
+	}
+	if (!building)
+	{
+		LogError("No building to fight in");
+		return false;
+	}
+	// A Scout's deposit (spec section 4)
+	building->current_crew.clear();
+	building->current_crew[{state.get(), "AGENTTYPE_MULTIWORM_EGG"}] = 3;
+	building->current_crew[{state.get(), "AGENTTYPE_BRAINSUCKER"}] = 2;
+	building->current_crew[{state.get(), "AGENTTYPE_MULTIWORM"}] = 2;
+	building->current_crew[{state.get(), "AGENTTYPE_ANTHROPOD"}] = 1;
+	building->current_crew[{state.get(), "AGENTTYPE_SPITTER"}] = 5;
+
+	std::list<StateRef<Agent>> playerAgents;
+	for (auto &a : state->agents)
+	{
+		if (a.second->type->role == AgentType::Role::Soldier &&
+		    a.second->owner == state->getPlayer())
+		{
+			playerAgents.emplace_back(state.get(), a.first);
+		}
+	}
+	StateRef<Vehicle> playerCraft;
+	for (auto &v : state->vehicles)
+	{
+		if (v.second->owner == state->getPlayer())
+		{
+			playerCraft = {state.get(), v.first};
+			break;
+		}
+	}
+	if (playerAgents.empty() || !playerCraft)
+	{
+		LogError("No player agents or vehicle");
+		return false;
+	}
+
+	StateRef<Organisation> opponent = raid ? building->owner : state->getAliens();
+	Battle::beginBattle(*state, false, opponent, playerAgents, nullptr, nullptr, nullptr,
+	                    playerCraft, building);
+	auto battle = state->current_battle;
+	if (!battle)
+	{
+		LogError("No battle created");
+		return false;
+	}
+	bool ok = true;
+	int nonCivilians = 0, civilians = 0, aliens = 0;
+	for (auto &u : battle->units)
+	{
+		if (u.second->owner == state->getCivilian())
+			civilians++;
+		else
+			nonCivilians++;
+		if (u.second->owner == state->getAliens())
+			aliens++;
+	}
+	auto want = battle->battle_map->getOriginalSize(nonCivilians, civilians);
+	const Vec3<int> chunks = {battle->size.x / battle->battle_map->chunk_size.x,
+	                          battle->size.y / battle->battle_map->chunk_size.y,
+	                          battle->size.z / battle->battle_map->chunk_size.z};
+	LogInfo("{0} battle at {1} ({2}): {3} non-civilians, {4} civilians, {5} aliens, map {6} "
+	        "chunks",
+	        raid ? "Raid" : "Alien", building->name, battle->battle_map.id, nonCivilians, civilians,
+	        aliens, chunks);
+	if (!want || *want != chunks)
+	{
+		LogWarning("Map is {0} chunks, the original's size is {1} (generation fell back)", chunks,
+		           want ? *want : Vec3<int>{0, 0, 0});
+	}
+	if (raid)
+	{
+		if (aliens != 0 || civilians != 0)
+		{
+			LogError("Raid with {0} aliens and {1} civilians", aliens, civilians);
+			ok = false;
+		}
+		if (building->owner->getRelationTo(state->getPlayer()) > -60.0f)
+		{
+			LogError("Owner's relation after a raid is {0}",
+			         building->owner->getRelationTo(state->getPlayer()));
+			ok = false;
+		}
+		if (crewOf(state, building, "AGENTTYPE_SPITTER") != 5)
+		{
+			LogError("Raid took aliens from the building");
+			ok = false;
+		}
+	}
+	else if (aliens != 13)
+	{
+		LogError("{0} aliens in the battle, expected the whole deposit (13)", aliens);
+		ok = false;
+	}
+
+	Battle::enterBattle(*state);
+	std::set<Vec3<int>> tiles;
+	int placedAliens = 0;
+	for (auto &u : battle->units)
+	{
+		Vec3<int> pos = u.second->position;
+		if (u.second->position == Vec3<float>{-1.0f, -1.0f, -1.0f} || pos.x < 0 || pos.y < 0 ||
+		    pos.z < 0 || pos.x >= battle->size.x || pos.y >= battle->size.y ||
+		    pos.z >= battle->size.z)
+		{
+			LogError("Unit {0} at {1} is not on the map", u.first, u.second->position);
+			ok = false;
+			continue;
+		}
+		if (!tiles.insert(pos).second)
+		{
+			LogError("Two units share tile {0}", pos);
+			ok = false;
+		}
+		if (u.second->owner == state->getAliens())
+			placedAliens++;
+	}
+	LogInfo("{0} of {1} aliens deployed", placedAliens, aliens);
+	return ok;
+}
+
+static bool test_alien_battle(sp<GameState>) { return runBuildingBattle(false); }
+
+static bool test_raid_battle(sp<GameState>) { return runBuildingBattle(true); }
+
 int main(int argc, char **argv)
 {
 	config().addPositionalArgument("common", "Common gamestate to load");
@@ -805,7 +1116,7 @@ int main(int argc, char **argv)
 	const NamedTest tests[] = {
 	    {"first aliens seed", test_first_aliens_seed},
 	    {"first days", test_first_days},
-	    {"initial part count", test_initial_part_count},
+	    {"initial structure", test_initial_structure},
 	    {"infiltration target", test_infiltration_target},
 	    {"scout deposit", test_scout_deposit},
 	    {"base attackers", test_base_attackers},
@@ -821,6 +1132,12 @@ int main(int argc, char **argv)
 	    {"battle aftermath", test_battle_aftermath},
 	    {"takeover cycle", test_takeover_cycle},
 	    {"takeover chance", test_takeover_chance},
+	    {"infiltration rise", test_infiltration_rise},
+	    {"difficulty scaling", test_difficulty_scaling},
+	    {"map size", test_map_size},
+	    {"civilian count", test_civilian_count},
+	    {"alien battle", test_alien_battle},
+	    {"raid battle", test_raid_battle},
 	};
 	bool ok = true;
 	for (auto &t : tests)

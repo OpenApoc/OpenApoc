@@ -121,6 +121,37 @@ const UString &StateObject<BattleMap>::getId(const GameState &state, const sp<Ba
 	return emptyString;
 }
 
+int BattleMap::getCivilianCount(GameState &state, StateRef<Building> building, int otherUnits)
+{
+	// The original's civilian rule (doc/first-infestation-spec.md section 7, "Battle set-up"):
+	// a score from the hour and the building's size, scaled by its function, picks a percentage
+	// of the other units in the battle
+	static const int CIVILIAN_PERCENT[] = {0, 15, 30, 45, 60, 75, 90, 100, 120, 150};
+	const int hour = state.gameTime.getHours();
+	int score = hour == 12 ? 6 : (hour >= 9 && hour <= 15 ? 3 : (hour >= 6 && hour <= 18 ? 1 : 0));
+	const int structure = building->originalStructure;
+	score += structure > 2000   ? 6
+	         : structure > 1500 ? 5
+	         : structure > 1000 ? 4
+	         : structure > 750  ? 3
+	         : structure > 500  ? 2
+	         : structure > 250  ? 1
+	                            : 0;
+	score = score * building->function->civilianPercent / 100;
+	const int index = std::min(score * 9 / 15, 9);
+	return std::min(MAX_CIVILIANS_IN_BATTLE, otherUnits * CIVILIAN_PERCENT[index] / 100);
+}
+
+const Vec3<int> *BattleMap::getOriginalSize(int nonCivilians, int civilians) const
+{
+	if (sizes_by_unit_count.size() < 3)
+	{
+		return nullptr;
+	}
+	const int units = nonCivilians + civilians / 2;
+	return &sizes_by_unit_count[units < 15 ? 0 : (units < 30 ? 1 : 2)];
+}
+
 std::list<StateRef<AgentType>>
 BattleMap::pickBattleAliens(GameState &state, const std::map<StateRef<AgentType>, int> &aliens,
                             StateRef<Building> building, int unitsAlready, float multiplier)
@@ -194,21 +225,13 @@ sp<Battle> BattleMap::createBattle(GameState &state, StateRef<Organisation> oppo
 
 	const float hostilesMultiplier = config().getFloat("OpenApoc.Cheat.HostilesMultiplier");
 
-	int countAliens = 0;
-	for (auto &a : *aliens)
+	// The original spawns a UFO's crew with the same rule as a building's (spec section 7)
+	for (auto &species : pickBattleAliens(state, *aliens, StateRef<Building>(),
+	                                      (int)player_agents.size(), hostilesMultiplier))
 	{
-		for (int i = 0; i < std::round(a.second * hostilesMultiplier); i++)
-		{
-			player_agents.push_back(state.agent_generator.createAgent(state, alienOrg, a.first));
-			if (++countAliens >= MAX_UNITS_PER_SIDE)
-			{
-				break;
-			}
-		}
-		if (countAliens >= MAX_UNITS_PER_SIDE)
-		{
-			break;
-		}
+		auto agent = state.agent_generator.createAgent(state, alienOrg, species);
+		agent->applyDifficultyScaling(state);
+		player_agents.push_back(agent);
 	}
 
 	return target_craft->type->battle_map->createBattle(
@@ -229,6 +252,9 @@ sp<Battle> BattleMap::createBattle(GameState &state, StateRef<Organisation> oppo
 	// Aliens taken from the building leave it as they are spawned
 	bool aliensFromBuilding = false;
 	StateRef<BattleMap> map;
+	// Civilians by the original's rule (alien missions), or a fixed number given by the caller
+	bool addCivilians = false;
+	int fixedCivilians = -1;
 
 	const float hostilesMultiplier = config().getFloat("OpenApoc.Cheat.HostilesMultiplier");
 
@@ -355,12 +381,12 @@ sp<Battle> BattleMap::createBattle(GameState &state, StateRef<Organisation> oppo
 					aliensFromBuilding = true;
 				}
 
-				// Add building security if hostile to player
-				int numGuards = guards ? *guards
-				                       : (building->owner->isRelatedTo(state.getPlayer()) ==
-				                                  Organisation::Relation::Hostile
-				                              ? building->owner->getGuardCount(state)
-				                              : 0);
+				// The original adds building security when the owner and X-COM are hostile in
+				// either direction (relation <= -50) (doc/first-infestation-spec.md section 7)
+				const bool hostile = building->owner->getRelationTo(state.getPlayer()) <= -50.0f ||
+				                     state.getPlayer()->getRelationTo(building->owner) <= -50.0f;
+				int numGuards =
+				    guards ? *guards : (hostile ? building->owner->getGuardCount(state) : 0);
 				numGuards = std::round(numGuards * hostilesMultiplier);
 				numGuards = std::min(numGuards, MAX_UNITS_PER_SIDE);
 				for (int i = 0; i < numGuards; i++)
@@ -369,16 +395,12 @@ sp<Battle> BattleMap::createBattle(GameState &state, StateRef<Organisation> oppo
 					    building->owner, pickRandom(state.rng, building->owner->guard_types_human));
 				}
 
-				// Civilians will not be actually added if there is no spawn points for them
-				// Or if building owner is not alien but hostile
-				int numCivs = civilians ? *civilians : state.getCivilian()->getGuardCount(state);
-				numCivs = std::min(numCivs, MAX_UNITS_PER_SIDE);
-				for (int i = 0; i < numCivs; i++)
+				// Civilians are counted once everyone else is in (below)
+				if (civilians)
 				{
-					otherParticipants.emplace_back(
-					    state.getCivilian(),
-					    pickRandom(state.rng, state.getCivilian()->guard_types_human));
+					fixedCivilians = *civilians;
 				}
+				addCivilians = true;
 
 				missionType = Battle::MissionType::AlienExtermination;
 			}
@@ -387,11 +409,15 @@ sp<Battle> BattleMap::createBattle(GameState &state, StateRef<Organisation> oppo
 		{
 			// Raid humans mission
 
-			// Add aliens
-			if (!aliens)
+			// The original sets the owner's relation to X-COM to -60 if it is higher, and brings
+			// no aliens (doc/first-infestation-spec.md section 7)
+			const float raidRelation = -60.0f;
+			const float relation = building->owner->getRelationTo(state.getPlayer());
+			if (relation > raidRelation)
 			{
-				aliens = &building->current_crew;
-				aliensFromBuilding = true;
+				building->owner->adjustRelationTo(state, state.getPlayer(),
+				                                  raidRelation - relation);
+				building->owner->long_term_relations[state.getPlayer()] = raidRelation;
 			}
 
 			// Add building security always
@@ -421,13 +447,36 @@ sp<Battle> BattleMap::createBattle(GameState &state, StateRef<Organisation> oppo
 		     pickBattleAliens(state, *aliens, aliensFromBuilding ? building : StateRef<Building>(),
 		                      (int)player_agents.size(), hostilesMultiplier))
 		{
-			player_agents.push_back(state.agent_generator.createAgent(state, alienOrg, species));
+			auto agent = state.agent_generator.createAgent(state, alienOrg, species);
+			agent->applyDifficultyScaling(state);
+			player_agents.push_back(agent);
 		}
 	}
 
 	for (auto &pair : otherParticipants)
 	{
-		player_agents.push_back(state.agent_generator.createAgent(state, pair.first, pair.second));
+		if ((int)player_agents.size() >= MAX_UNITS_IN_BATTLE)
+		{
+			break;
+		}
+		auto agent = state.agent_generator.createAgent(state, pair.first, pair.second);
+		agent->applyDifficultyScaling(state);
+		player_agents.push_back(agent);
+	}
+
+	if (addCivilians)
+	{
+		const int numCivs = fixedCivilians >= 0
+		                        ? fixedCivilians
+		                        : getCivilianCount(state, building, (int)player_agents.size());
+		for (int i = 0; i < numCivs && (int)player_agents.size() < MAX_UNITS_IN_BATTLE; i++)
+		{
+			auto agent = state.agent_generator.createAgent(
+			    state, state.getCivilian(),
+			    pickRandom(state.rng, state.getCivilian()->guard_types_human));
+			agent->applyDifficultyScaling(state);
+			player_agents.push_back(agent);
+		}
 	}
 
 	return map->createBattle(state, building->owner, opponent, player_agents, player_craft,
@@ -636,7 +685,7 @@ bool placeSector(GameState &state, std::vector<sp<BattleMapSector>> &sec_map,
 } // namespace
 
 bool BattleMap::generateMap(std::vector<sp<BattleMapSector>> &sec_map, Vec3<int> &size,
-                            GameState &state, GenerationSize genSize)
+                            GameState &state, GenerationSize genSize, const Vec3<int> *originalSize)
 {
 	// Vanilla had vertical stacking of sectors planned, but not implemented. I will implement both
 	// algorithms because I think that would be great to have. We could make it an extended game
@@ -685,6 +734,13 @@ bool BattleMap::generateMap(std::vector<sp<BattleMapSector>> &sec_map, Vec3<int>
 	// Vertical stacking is also randomized, and disabled if the map does not allow it
 	allow_vertical_stacking =
 	    allow_vertical_stacking && max_battle_size.z > 1 && randBool(state.rng);
+	// With the original's size (chosen by unit count) nothing is random: the size is used as it
+	// is, stacked when it has more than one level (doc/first-infestation-spec.md section 7)
+	if (originalSize)
+	{
+		size_mod = 0;
+		allow_vertical_stacking = originalSize->z > 1;
+	}
 	// This switch is only relevant if we're vertically stacking
 	require_only_largest_mandatory_sector =
 	    require_only_largest_mandatory_sector && allow_vertical_stacking;
@@ -720,7 +776,7 @@ bool BattleMap::generateMap(std::vector<sp<BattleMapSector>> &sec_map, Vec3<int>
 	}
 
 	// Determine size in chunks
-	size = this->max_battle_size;
+	size = originalSize ? *originalSize : this->max_battle_size;
 
 	// Apply vertical stacking flag
 	if (!allow_vertical_stacking)
@@ -1260,6 +1316,7 @@ BattleMap::fillMap(std::vector<std::list<std::pair<Vec3<int>, sp<BattleMapPart>>
 						agents.emplace_back(
 						    state.agent_generator.createAgent(state, propertyOwner, entry.first));
 						agents.back()->destroyAfterBattle = true;
+						agents.back()->applyDifficultyScaling(state);
 					}
 				}
 				for (auto &entry : sec->spawnLocations)
@@ -1271,12 +1328,6 @@ BattleMap::fillMap(std::vector<std::list<std::pair<Vec3<int>, sp<BattleMapPart>>
 				}
 			}
 		}
-	}
-	// If org is hostile to player don't spawn civilians
-	if (propertyOwner->isRelatedTo(state.getPlayer()) == Organisation::Relation::Hostile &&
-	    propertyOwner != state.getAliens())
-	{
-		spawnCivilians = false;
 	}
 
 	return b;
@@ -1526,9 +1577,43 @@ sp<Battle> BattleMap::createBattle(GameState &state, StateRef<Organisation> prop
 	// Step 01 - 03 : Generate Map
 	sp<Battle> b;
 	sp<Battle> lastB;
+
+	// The original picks the map size from the number of units (doc/first-infestation-spec.md
+	// section 7) and never enlarges the map afterwards
+	const Vec3<int> *originalSize = nullptr;
+	if (mission_type != Battle::MissionType::BaseDefense)
+	{
+		int nonCivilians = 0;
+		int civilians = 0;
+		for (auto &a : agents)
+		{
+			if (a->owner == state.getCivilian())
+			{
+				civilians++;
+			}
+			else
+			{
+				nonCivilians++;
+			}
+		}
+		originalSize = getOriginalSize(nonCivilians, civilians);
+	}
+	if (originalSize && generateMap(sec_map, size, state, GenerationSize::Normal, originalSize))
+	{
+		b = fillMap(doors, spawnCivilians, sec_map, size, state, propertyOwner, target_organisation,
+		            agents, player_craft, mission_type, mission_location_building,
+		            mission_location_vehicle);
+		b->initMap();
+	}
+	else if (originalSize)
+	{
+		LogWarning("Failed to build map {0} at the original's size {1}, falling back", id,
+		           *originalSize);
+	}
+
 	int genSize = 0;
 	GenerationSize genSizeEnum;
-	do
+	while (!b)
 	{
 		// Step 01: Generate map layout
 		genSizeEnum = (GenerationSize)genSize;
@@ -1540,6 +1625,11 @@ sp<Battle> BattleMap::createBattle(GameState &state, StateRef<Organisation> prop
 		{
 			if (!generateMap(sec_map, size, state, genSizeEnum))
 			{
+				if (genSizeEnum == GenerationSize::VeryLarge)
+				{
+					break;
+				}
+				++genSize;
 				continue;
 			}
 		}
@@ -1555,7 +1645,12 @@ sp<Battle> BattleMap::createBattle(GameState &state, StateRef<Organisation> prop
 			lastB = b;
 			b = nullptr;
 		}
-	} while (!b && genSizeEnum != GenerationSize::VeryLarge && ++genSize);
+		if (b || genSizeEnum == GenerationSize::VeryLarge)
+		{
+			break;
+		}
+		++genSize;
+	}
 	if (!b)
 	{
 		if (lastB)
@@ -1571,8 +1666,10 @@ sp<Battle> BattleMap::createBattle(GameState &state, StateRef<Organisation> prop
 	// Step 04: Link adjacent doors
 	linkDoors(b, doors, state);
 
-	// Step 05: Fill squads initially (and remove civilians if there's no spawns for them)
-	fillSquads(b, spawnCivilians, state, agents);
+	// Step 05: Fill squads initially (and remove civilians if there's no spawns for them). Outside
+	// base defence the original places civilians in other blocks when it has to (spec section 7)
+	fillSquads(b, spawnCivilians || mission_type != Battle::MissionType::BaseDefense, state,
+	           agents);
 
 	// Step 06: Fill up initial map parameters
 	initNewMap(b);
