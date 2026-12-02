@@ -4,11 +4,14 @@
 #include "framework/configfile.h"
 #include "framework/framework.h"
 #include "framework/logger.h"
+#include "game/state/city/base.h"
 #include "game/state/city/building.h"
 #include "game/state/city/city.h"
 #include "game/state/city/vehicle.h"
 #include "game/state/city/vehiclemission.h"
 #include "game/state/gamestate.h"
+#include "game/state/rules/agenttype.h"
+#include "game/state/rules/city/vehicletype.h"
 #include "game/state/shared/organisation.h"
 #include <iostream>
 
@@ -159,6 +162,94 @@ static bool test_infiltration_target(sp<GameState> state)
 	return true;
 }
 
+static int countCityAliens(sp<GameState> state)
+{
+	int total = 0;
+	StateRef<City> city{state.get(), UString("CITYMAP_HUMAN")};
+	for (auto &b : city->buildings)
+	{
+		for (auto &c : b->current_crew)
+		{
+			total += c.second;
+		}
+	}
+	return total;
+}
+
+static void clearCityAliens(sp<GameState> state)
+{
+	StateRef<City> city{state.get(), UString("CITYMAP_HUMAN")};
+	for (auto &b : city->buildings)
+	{
+		b->current_crew.clear();
+	}
+}
+
+static StateRef<Building> buildingWithoutBase(sp<GameState> state)
+{
+	StateRef<City> city{state.get(), UString("CITYMAP_HUMAN")};
+	for (auto &b : city->buildings)
+	{
+		if (!b->base && b->isAtLeastTenPercentIntact())
+		{
+			return b;
+		}
+	}
+	return {};
+}
+
+// Spec section 4: a Scout deposits 13 aliens; movement may spread them but not lose any.
+static bool test_scout_deposit(sp<GameState> state)
+{
+	StateRef<VehicleType> scout{state.get(), UString("VEHICLETYPE_ALIEN_SCOUT")};
+	auto building = buildingWithoutBase(state);
+	for (int i = 0; i < 50; i++)
+	{
+		clearCityAliens(state);
+		VehicleMission::depositAliens(*state, *building, *scout);
+		if (countCityAliens(state) != 13)
+		{
+			LogError("A Scout deposit put {0} aliens into the city, expected 13",
+			         countCityAliens(state));
+			return false;
+		}
+	}
+	clearCityAliens(state);
+	return true;
+}
+
+// Spec section 4, "Base defence started by a UFO": the deposit crew without eggs, chrysalises
+// and queenspawn.
+static bool test_base_attackers(sp<GameState> state)
+{
+	auto check = [&](const char *ufo, std::map<UString, int> expected)
+	{
+		StateRef<VehicleType> type{state.get(), UString(ufo)};
+		std::map<UString, int> got;
+		for (auto &a : VehicleMission::getBaseAttackers(*state, *type))
+		{
+			got[a.first.id] = a.second;
+		}
+		if (got != expected)
+		{
+			LogError("{0} base attackers differ from the spec", ufo);
+			for (auto &g : got)
+			{
+				LogError("  got {0} x{1}", g.first, g.second);
+			}
+			return false;
+		}
+		return true;
+	};
+	return check("VEHICLETYPE_ALIEN_SCOUT", {{"AGENTTYPE_BRAINSUCKER", 2},
+	                                         {"AGENTTYPE_MULTIWORM", 2},
+	                                         {"AGENTTYPE_ANTHROPOD", 1},
+	                                         {"AGENTTYPE_SPITTER", 5}}) &&
+	       check("VEHICLETYPE_ALIEN_PROBE", {{"AGENTTYPE_BRAINSUCKER", 1},
+	                                         {"AGENTTYPE_ANTHROPOD", 1},
+	                                         {"AGENTTYPE_SPITTER", 2}});
+}
+
 int main(int argc, char **argv)
 {
 	config().addPositionalArgument("common", "Common gamestate to load");
@@ -196,6 +287,8 @@ int main(int argc, char **argv)
 	    {"first aliens seed", test_first_aliens_seed},
 	    {"initial part count", test_initial_part_count},
 	    {"infiltration target", test_infiltration_target},
+	    {"scout deposit", test_scout_deposit},
+	    {"base attackers", test_base_attackers},
 	};
 	bool ok = true;
 	for (auto &t : tests)

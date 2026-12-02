@@ -13,6 +13,7 @@
 #include "game/state/city/vehicle.h"
 #include "game/state/gameevent.h"
 #include "game/state/gamestate.h"
+#include "game/state/rules/agenttype.h"
 #include "game/state/rules/city/citycommonsamplelist.h"
 #include "game/state/rules/city/scenerytiletype.h"
 #include "game/state/rules/city/vehicletype.h"
@@ -2568,27 +2569,26 @@ void VehicleMission::start(GameState &state, Vehicle &v)
 					}
 					else
 					{
-						// Deposit aliens
-						for (auto &pair : v.type->crew_deposit)
-						{
-							targetBuilding->current_crew[pair.first] += pair.second;
-						}
 						if (targetBuilding->base)
 						{
-							// Destroy empty base
+							// Nothing is deposited into a base building: the UFO's deposit crew
+							// attacks the base (doc/first-infestation-spec.md section 4)
 							if (targetBuilding->base->building->currentAgents.empty())
 							{
+								// Destroy empty base (the original's rule here is not known)
 								targetBuilding->base->die(state, false);
 							}
 							else
 							{
-								fw().pushEvent(new GameDefenseEvent(GameEventType::DefendTheBase,
-								                                    targetBuilding->base, v.owner));
+								auto event = new GameDefenseEvent(GameEventType::DefendTheBase,
+								                                  targetBuilding->base, v.owner);
+								event->attackers = getBaseAttackers(state, *v.type);
+								fw().pushEvent(event);
 							}
 						}
 						else
 						{
-							targetBuilding->alienMovement(state);
+							depositAliens(state, *targetBuilding, *v.type);
 						}
 					}
 					// Retreat
@@ -3044,6 +3044,42 @@ Vec3<float> VehicleMission::getRandomMapEdgeCoordinates(GameState &state, StateR
 			return {city->size.x - 1, yPos(state.rng), city->size.z - 1};
 		}
 	}
+}
+
+void VehicleMission::depositAliens(GameState &state, Building &building, const VehicleType &type)
+{
+	// Species by species, capped at 100 each, with a movement check after each species
+	for (auto &id : AgentType::getAlienSpeciesOrder())
+	{
+		StateRef<AgentType> species{&state, id};
+		auto it = type.crew_deposit.find(species);
+		if (it == type.crew_deposit.end() || it->second <= 0)
+		{
+			continue;
+		}
+		auto &count = building.current_crew[species];
+		count = std::min(count + it->second, MAX_ALIENS_DEPOSITED);
+		building.alienMovement(state);
+	}
+}
+
+std::map<StateRef<AgentType>, int> VehicleMission::getBaseAttackers(GameState &state,
+                                                                    const VehicleType &type)
+{
+	// The UFO's deposit crew without eggs, chrysalises and queenspawn
+	static const std::set<UString> stayBehind = {"AGENTTYPE_MULTIWORM_EGG", "AGENTTYPE_CHRYSALIS",
+	                                             "AGENTTYPE_QUEENSPAWN"};
+	std::map<StateRef<AgentType>, int> attackers;
+	for (auto &id : AgentType::getAlienSpeciesOrder())
+	{
+		StateRef<AgentType> species{&state, id};
+		auto it = type.crew_deposit.find(species);
+		if (it != type.crew_deposit.end() && it->second > 0 && !stayBehind.count(id))
+		{
+			attackers[species] = it->second;
+		}
+	}
+	return attackers;
 }
 
 StateRef<Building> VehicleMission::pickInfiltrationTarget(GameState &state, const Vehicle &v)
