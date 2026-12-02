@@ -14,6 +14,10 @@ namespace OpenApoc
 static const unsigned int TICKS_DETECTION_TIMEOUT = 6 * TICKS_PER_HOUR;
 // Buildings examined for aliens every 5 minutes
 static const int BUILDINGS_PER_DETECTION_RUN = 5;
+// Aliens move to buildings whose centre is at most this many tiles away on each axis
+static const int ALIEN_MOVEMENT_RANGE = 14;
+// and choose among at most this many of them
+static const size_t ALIEN_MOVEMENT_MAX_CANDIDATES = 15;
 // How frequently building attack events are emitted
 static const unsigned int TICKS_ATTACK_EVENT_TIMEOUT = TICKS_PER_HOUR;
 
@@ -101,6 +105,8 @@ class Building : public StateObject<Building>, public std::enable_shared_from_th
 	bool detect(GameState &state);
 	void alienGrowth(GameState &state);
 	void alienMovement(GameState &state);
+	// Where this building's aliens would move to; none if there is no candidate
+	StateRef<Building> pickAlienMovementTarget(GameState &state) const;
 	void initBuilding(GameState &state);
 	unsigned countActiveTiles() const;
 	// At least 10% of the building's original parts still stand. The original game requires this

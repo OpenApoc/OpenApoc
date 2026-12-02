@@ -438,6 +438,86 @@ static bool test_queenspawn_eggs(sp<GameState> state)
 	return true;
 }
 
+// Spec section 6: nothing moves unless at least 3 aliens would. 4 eggs give at most
+// 4 x (40 + 30) / 100 = 2.
+static bool test_movement_threshold(sp<GameState> state)
+{
+	auto b = buildingWithoutBase(state);
+	clearCityAliens(state);
+	b->current_crew[{state.get(), "AGENTTYPE_MULTIWORM_EGG"}] = 4;
+	bool ok = true;
+	for (int i = 0; i < 500; i++)
+	{
+		b->alienMovement(*state);
+		if (crewOf(state, b, "AGENTTYPE_MULTIWORM_EGG") != 4)
+		{
+			LogError("Eggs moved although fewer than 3 would");
+			ok = false;
+			break;
+		}
+	}
+	clearCityAliens(state);
+	return ok;
+}
+
+// Spec section 6: moves keep the city's alien total, and go to another intact building within
+// 14 tiles on each axis, picked from at most 15.
+static bool test_movement_target(sp<GameState> state)
+{
+	StateRef<City> city{state.get(), UString("CITYMAP_HUMAN")};
+	bool ok = true;
+	int moves = 0;
+	for (auto &b : city->buildings)
+	{
+		const auto centre = (b->bounds.p0 + b->bounds.p1) / 2;
+		std::set<UString> picked;
+		for (int i = 0; i < 50; i++)
+		{
+			auto t = b->pickAlienMovementTarget(*state);
+			if (!t)
+			{
+				break;
+			}
+			const auto other = (t->bounds.p0 + t->bounds.p1) / 2;
+			if (t == b || std::abs(other.x - centre.x) > 14 || std::abs(other.y - centre.y) > 14 ||
+			    !t->isAtLeastTenPercentIntact())
+			{
+				LogError("{0} picked {1} as a movement target", b.id, t.id);
+				ok = false;
+			}
+			picked.insert(t.id);
+		}
+		if (picked.size() > 15)
+		{
+			LogError("{0} picked among {1} targets, more than 15", b.id, picked.size());
+			ok = false;
+		}
+		clearCityAliens(state);
+		b->current_crew[{state.get(), "AGENTTYPE_SPITTER"}] = 100;
+		for (int i = 0; i < 5; i++)
+		{
+			b->alienMovement(*state);
+		}
+		if (crewOf(state, b, "AGENTTYPE_SPITTER") != 100)
+		{
+			moves++;
+		}
+		if (countCityAliens(state) != 100)
+		{
+			LogError("Movement from {0} changed the city's alien total to {1}", b.id,
+			         countCityAliens(state));
+			ok = false;
+		}
+	}
+	clearCityAliens(state);
+	if (moves == 0)
+	{
+		LogError("100 spitters never moved anywhere");
+		ok = false;
+	}
+	return ok;
+}
+
 int main(int argc, char **argv)
 {
 	config().addPositionalArgument("common", "Common gamestate to load");
@@ -483,6 +563,8 @@ int main(int argc, char **argv)
 	    {"growth in place", test_growth_in_place},
 	    {"micronoid growth", test_micronoid_growth},
 	    {"queenspawn eggs", test_queenspawn_eggs},
+	    {"movement threshold", test_movement_threshold},
+	    {"movement target", test_movement_target},
 	};
 	bool ok = true;
 	for (auto &t : tests)

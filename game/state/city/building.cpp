@@ -863,94 +863,85 @@ void Building::alienGrowth(GameState &state)
 	detected = detected && hasAliens();
 }
 
+StateRef<Building> Building::pickAlienMovementTarget(GameState &state) const
+{
+	// The first 15 other buildings at least 10% intact whose centres are within 14 tiles on both
+	// axes, one of them at random (doc/first-infestation-spec.md section 6)
+	std::vector<StateRef<Building>> candidates;
+	const auto centre = (bounds.p0 + bounds.p1) / 2;
+	for (auto &b : city->buildings)
+	{
+		if (b == this)
+		{
+			continue;
+		}
+		const auto other = (b->bounds.p0 + b->bounds.p1) / 2;
+		if (std::abs(other.x - centre.x) > ALIEN_MOVEMENT_RANGE ||
+		    std::abs(other.y - centre.y) > ALIEN_MOVEMENT_RANGE)
+		{
+			continue;
+		}
+		if (!b->isAtLeastTenPercentIntact())
+		{
+			continue;
+		}
+		candidates.push_back(b);
+		if (candidates.size() >= ALIEN_MOVEMENT_MAX_CANDIDATES)
+		{
+			break;
+		}
+	}
+	if (candidates.empty())
+	{
+		return {};
+	}
+	return candidates[randBoundsInclusive(state.rng, 0, (int)candidates.size() - 1)];
+}
+
 void Building::alienMovement(GameState &state)
 {
+	// doc/first-infestation-spec.md section 6
 	if (!hasAliens())
 	{
 		return;
 	}
-	// Run once when crew landed and once every hour after grow
-	// Pick 15 intact buildings within range of 15 tiles (counting from center to center)
-	std::list<StateRef<Building>> neighbours;
-	for (auto &b : city->buildings)
+	// One bonus roll shared by every species
+	const int bonus = randBoundsInclusive(state.rng, 0, 30);
+	std::map<StateRef<AgentType>, int> moving;
+	int total = 0;
+	for (auto &c : current_crew)
 	{
-		auto distVec = bounds.p0 + bounds.p1 - b->bounds.p0 - b->bounds.p1;
-		distVec /= 2;
-		int distance = std::abs(distVec.x) + std::abs(distVec.y);
-		if (distance > 0 && distance <= 15)
+		const int n = c.second * (c.first->movementPercent + bonus) / 100;
+		if (n > 0)
 		{
-			neighbours.emplace_back(b);
-		}
-		if (neighbours.size() >= 15)
-		{
-			break;
+			moving[c.first] = n;
+			total += n;
 		}
 	}
-	if (neighbours.empty())
+	if (total < 3)
 	{
 		return;
 	}
-	// Pick one random of them
-	auto bld = pickRandom(state.rng, neighbours);
-	// For every alien calculate move percent as:
-	//   alien's move chance + random 0..30
-	// Calculate amount of moving aliens
-	std::map<StateRef<AgentType>, int> moveAmounts;
-	int totalMoveAmount = 0;
-	for (auto &e : current_crew)
-	{
-		if (e.second == 0)
-		{
-			continue;
-		}
-		int movePercent =
-		    std::min(100, e.first->movementPercent + randBoundsInclusive(state.rng, 0, 30));
-		int moveAmount = e.second * movePercent / 100;
-		if (moveAmount > 0)
-		{
-			moveAmounts[e.first] = moveAmount;
-			totalMoveAmount += moveAmount;
-		}
-	}
-	if (totalMoveAmount == 0)
+	auto target = pickAlienMovementTarget(state);
+	if (!target)
 	{
 		return;
 	}
-	// Chance to move is:
-	//   15 + 3 * amount + 20 (if owner is friendly+ to aliens)
-	int friendlyBonus = 0;
-	switch (bld->owner->isRelatedTo(state.getAliens()))
+	// Easier to leave a building whose owner the aliens have taken over or are allied with
+	int chance = 15 + 3 * total;
+	if (owner->takenOver || owner->getRelationTo(state.getAliens()) >= 75.0f)
 	{
-		case Organisation::Relation::Friendly:
-		case Organisation::Relation::Allied:
-			friendlyBonus = 20;
-			break;
-		default:
-			friendlyBonus = 0;
-			break;
+		chance += 20;
 	}
-	bool moving = randBoundsInclusive(state.rng, 0, 100) < 15 + 3 * totalMoveAmount + friendlyBonus;
-	if (!moving)
+	if (randBoundsInclusive(state.rng, 0, 100) >= chance)
 	{
 		return;
 	}
-	for (auto &e : moveAmounts)
+	// Into a base building too: that does not start a base defence
+	for (auto &m : moving)
 	{
-		current_crew[e.first] -= e.second;
-		bld->current_crew[e.first] += e.second;
-	}
-	if (bld->base)
-	{
-		// Destroy base if its empty
-		if (!bld->occupied())
-		{
-			bld->base->die(state, false);
-		}
-		else
-		{
-			fw().pushEvent(
-			    new GameDefenseEvent(GameEventType::DefendTheBase, bld->base, state.getAliens()));
-		}
+		current_crew[m.first] -= m.second;
+		target->current_crew[m.first] += m.second;
 	}
 }
 
