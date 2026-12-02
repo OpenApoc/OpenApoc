@@ -38,6 +38,7 @@
 #include "game/state/tilemap/tilemap.h"
 #include "game/state/tilemap/tileobject_vehicle.h"
 #include "library/strings_format.h"
+#include <algorithm>
 #include <ctime>
 #include <random>
 
@@ -658,7 +659,7 @@ std::vector<StateRef<Building>> GameState::getStartingBaseBuildings() const
 {
 	std::vector<StateRef<Building>> buildingsWithBases;
 	auto humanCity = cities.find("CITYMAP_HUMAN");
-	if (humanCity == cities.end())
+	if (humanCity == cities.end() || !humanCity->second)
 	{
 		return buildingsWithBases;
 	}
@@ -672,40 +673,96 @@ std::vector<StateRef<Building>> GameState::getStartingBaseBuildings() const
 	return buildingsWithBases;
 }
 
-// Preserve the normal random start while validating the plan before granting property.
-bool GameState::fillPlayerStartingProperty()
+StateRef<Building> GameState::pickStartingBaseBuilding()
 {
-	const auto buildingsWithBases = getStartingBaseBuildings();
-	if (buildingsWithBases.empty())
+	const auto buildings = getStartingBaseBuildings();
+	if (buildings.empty())
 	{
 		LogError("City map has no buildings with valid base layouts");
-		return false;
+		return {};
 	}
-	std::uniform_int_distribution<int> bldDist(0, static_cast<int>(buildingsWithBases.size()) - 1);
-	auto bld = buildingsWithBases[bldDist(rng)];
-	StartingBaseLayout layout(*this, *bld->base_layout);
-	if (!layout.randomPlace(*this))
-	{
-		LogError("Starting facilities do not fit in {0}", bld.id);
-		return false;
-	}
-	return fillPlayerStartingProperty(bld, layout);
+	std::uniform_int_distribution<int> pick(0, buildings.size() - 1);
+	return buildings[pick(rng)];
 }
 
-// Grant the normal starting property only after the selected layout has been built.
-bool GameState::fillPlayerStartingProperty(StateRef<Building> bld, const StartingBaseLayout &layout)
+bool GameState::fillPlayerStartingProperty()
 {
-	if (!bld || !bld->base_layout || bld->initialInfiltration)
+	const auto humanCity = cities.find("CITYMAP_HUMAN");
+	if (humanCity == cities.end() || !humanCity->second)
 	{
+		LogError("Missing human city map for campaign start");
 		return false;
 	}
-	auto base = layout.build(*this, bld);
-	if (!base)
-	{
-		return false;
-	}
-	setCurrentCity({this, "CITYMAP_HUMAN"});
+	setCurrentCity({this, humanCity->second});
 
+	const auto building = pickStartingBaseBuilding();
+	if (!building)
+	{
+		return false;
+	}
+	auto base = mksp<Base>(*this, building);
+	base->startingBase(*this);
+	grantPlayerStartingProperty(base);
+	return true;
+}
+
+bool GameState::fillPlayerStartingProperty(const UString &buildingId, const StartingBasePlan *plan)
+{
+	const auto candidates = getStartingBaseBuildings();
+	const auto chosen =
+	    std::find_if(candidates.begin(), candidates.end(),
+	                 [&](const auto &candidate) { return candidate.id == buildingId; });
+	if (chosen == candidates.end())
+	{
+		LogError("Invalid starting base building ID {0}", buildingId);
+		return false;
+	}
+
+	// Validate against the live rules before creating the base or any labs.
+	StartingBaseLayout layout(*this, *(*chosen)->base_layout);
+	if (!layout.isValid())
+	{
+		return false;
+	}
+	if (plan)
+	{
+		for (const auto &[id, pos] : *plan)
+		{
+			if (!layout.place(id, pos))
+			{
+				LogWarning("Invalid starting facility placement: {0} at {1}", id, pos);
+				return false;
+			}
+		}
+		if (!layout.complete())
+		{
+			return false;
+		}
+	}
+
+	setCurrentCity({this, "CITYMAP_HUMAN"});
+	auto base = mksp<Base>(*this, *chosen);
+	if (plan)
+	{
+		auto orderedPlan = *plan;
+		std::stable_sort(orderedPlan.begin(), orderedPlan.end(),
+		                 [](const auto &a, const auto &b) { return a.first < b.first; });
+		for (const auto &[id, pos] : orderedPlan)
+		{
+			base->buildFacility(*this, {this, id}, pos, true);
+		}
+	}
+	else
+	{
+		base->startingBase(*this);
+	}
+	grantPlayerStartingProperty(base);
+	return true;
+}
+
+void GameState::grantPlayerStartingProperty(const sp<Base> &base)
+{
+	const auto bld = base->building.getSp();
 	base->name = "Base " + Strings::fromInteger(this->player_bases.size() + 1);
 	this->player_bases[Base::getPrefix() + Strings::fromInteger(this->player_bases.size() + 1)] =
 	    base;
@@ -816,7 +873,6 @@ bool GameState::fillPlayerStartingProperty(StateRef<Building> bld, const Startin
 
 	Vec2<int> buildingCenter = (bldBounds.p0 + bldBounds.p1) / 2;
 	bld->city->cityViewScreenCenter = {buildingCenter.x, buildingCenter.y, 1.0f};
-	return true;
 }
 
 void GameState::invasion()

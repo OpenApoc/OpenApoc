@@ -13,10 +13,10 @@ class DifficultyMenu : public Stage
 {
   private:
 	sp<Form> difficultymenuform;
-	sp<TextButton> customBaseButton;
+	sp<Form> optionsform;
 	bool leaving = false;
 
-	void updateCustomBaseButton();
+	void updateStartingBaseOptions();
 
   public:
 	DifficultyMenu();

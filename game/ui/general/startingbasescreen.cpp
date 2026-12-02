@@ -9,7 +9,9 @@
 #include "framework/framework.h"
 #include "framework/keycodes.h"
 #include "framework/renderer.h"
+#include "game/state/city/base.h"
 #include "game/state/city/building.h"
+#include "game/state/city/facility.h"
 #include "game/state/city/startingbaselayout.h"
 #include "game/state/gamestate.h"
 #include "game/state/rules/city/baselayout.h"
@@ -19,9 +21,8 @@
 #include "game/ui/tileview/cityview.h"
 #include "library/strings_format.h"
 #include <algorithm>
-#include <array>
 #include <exception>
-#include <random>
+#include <optional>
 
 namespace OpenApoc
 {
@@ -56,38 +57,81 @@ sp<Stage> loadNewGame(std::function<bool()> prepare, std::function<sp<Stage>()> 
 	                           });
 }
 
-sp<Label> addLabel(Form &form, const UString &text, Vec2<int> pos, Vec2<int> size)
+struct StartingBaseSite
 {
-	auto label = form.createChild<Label>(text, ui().getFont("smalfont"));
-	label->Location = pos;
-	label->Size = size;
-	label->TextVAlign = VerticalAlignment::Centre;
-	return label;
+	StateRef<Building> building;
+	std::optional<decltype(GameState::rng)> rngAfterSelection;
+};
+
+StartingBaseSite previewRandomSite(GameState &state)
+{
+	const auto previousRng = state.rng;
+	auto building = state.pickStartingBaseBuilding();
+	const auto rngAfterSelection = state.rng;
+	// Browsing a randomly chosen layout must leave the campaign RNG untouched.
+	state.rng = previousRng;
+	return {building, rngAfterSelection};
 }
 
-sp<TextButton> addButton(Form &form, const UString &name, const UString &text, Vec2<int> pos,
-                         Vec2<int> size)
+sp<Stage> finishNewGame(sp<GameState> state, StartingBaseSite site, const StartingBasePlan *plan)
 {
-	auto button = form.createChild<TextButton>(text, ui().getFont("smalfont"));
-	button->Name = name;
-	button->Location = pos;
-	button->Size = size;
-	button->RenderStyle = TextButton::ButtonRenderStyle::Bevel;
-	return button;
+	// Move only the confirmed plan to the loading task.
+	const auto confirmed = plan ? std::optional<StartingBasePlan>(*plan) : std::nullopt;
+	return loadNewGame(
+	    [state, site, confirmed]
+	    {
+		    const auto previousRng = state->rng;
+		    if (site.rngAfterSelection)
+		    {
+			    state->rng = *site.rngAfterSelection;
+		    }
+		    const bool started = site.building.id.empty()
+		                             ? state->fillPlayerStartingProperty()
+		                             : state->fillPlayerStartingProperty(
+		                                   site.building.id, confirmed ? &*confirmed : nullptr);
+		    if (!started)
+		    {
+			    state->rng = previousRng;
+			    return false;
+		    }
+		    state->fillOrgStartingProperty();
+		    return true;
+	    },
+	    [state] { return mksp<CityView>(state); });
 }
 
-// The two planner screens share the same stack and cancellation behaviour.
+sp<Label> addRow(ListBox &list, const UString &id, const UString &text)
+{
+	auto row = mksp<Label>(text, ui().getFont("smalfont"));
+	row->Name = id;
+	row->Size.y = list.ItemSize;
+	row->TextVAlign = VerticalAlignment::Centre;
+	list.addItem(row);
+	return row;
+}
+
 class StartingBaseScreen : public Stage
 {
   protected:
-	sp<Form> form = mksp<Form>();
+	sp<Form> form;
 	bool leaving = false;
 
-	StartingBaseScreen(Vec2<int> size)
+	explicit StartingBaseScreen(const UString &formId) : form(ui().getForm(formId))
 	{
-		form->Size = size;
-		form->BackgroundColour = {48, 48, 52};
-		form->align(HorizontalAlignment::Centre, VerticalAlignment::Centre);
+		LogAssert(form);
+		// Form attributes store literal text. Translate the captions of these screens.
+		for (const auto &control : form->Controls)
+		{
+			if (auto button = std::dynamic_pointer_cast<TextButton>(control))
+			{
+				button->setText(tr(button->getText()));
+			}
+			else if (auto label = std::dynamic_pointer_cast<Label>(control);
+			         label && !label->getText().empty())
+			{
+				label->setText(tr(label->getText()));
+			}
+		}
 	}
 
 	void back()
@@ -111,10 +155,12 @@ class StartingBaseEditor : public StartingBaseScreen
   private:
 	static constexpr int tileSize = BaseGraphics::TILE_SIZE;
 	static constexpr int gridSize = Base::SIZE * tileSize;
-	const Vec2<int> gridOffset{16, 76};
+	sp<Control> grid;
 	sp<GameState> state;
-	StateRef<Building> building;
-	sp<StartingBaseLayout> layout;
+	StartingBaseSite site;
+	StartingBaseLayout layout;
+	Base preview;
+	bool returnToLocation;
 	sp<ListBox> roomList;
 	sp<TextButton> startButton;
 	sp<Label> status;
@@ -122,7 +168,7 @@ class StartingBaseEditor : public StartingBaseScreen
 	StateRef<FacilityType> selected;
 	Vec2<int> mouse{-1, -1};
 
-	Vec2<int> gridOrigin() const { return form->getLocationOnScreen() + gridOffset; }
+	Vec2<int> gridOrigin() const { return grid->getLocationOnScreen(); }
 
 	bool overGrid() const
 	{
@@ -130,90 +176,91 @@ class StartingBaseEditor : public StartingBaseScreen
 		return pos.x >= 0 && pos.y >= 0 && pos.x < gridSize && pos.y < gridSize;
 	}
 
-	// Show the remaining allocation and allow campaign start only for a complete plan.
 	void refresh()
 	{
+		// These sprites represent a preview only. Neither Base nor Facility is registered.
+		preview.facilities.clear();
+		auto addSprite = [&](const UString &id, Vec2<int> pos)
+		{
+			auto room = mksp<Facility>(StateRef<FacilityType>{state.get(), id});
+			room->pos = pos;
+			preview.facilities.push_back(std::move(room));
+		};
+		const auto lift = state->facility_types.find(Base::ACCESS_LIFT_ID);
+		if (lift != state->facility_types.end() && lift->second &&
+		    Base::fitsInCorridors(preview.corridors, site.building->base_layout->baseLift,
+		                          lift->second->size))
+		{
+			addSprite(Base::ACCESS_LIFT_ID, site.building->base_layout->baseLift);
+		}
+		for (const auto &[id, pos] : layout.getPlan())
+		{
+			addSprite(id, pos);
+		}
 		unsigned total = 0;
 		for (const auto &[id, row] : roomRows)
 		{
-			const auto count = layout->getRemaining().at(id);
+			const auto count = layout.getRemaining().at(id);
 			const StateRef<FacilityType> type{state.get(), id};
 			row->setText(format(tr("{0} x{1}"), tr(type->name), count));
 			total += count;
 		}
-		startButton->Enabled = layout->complete();
-		status->setText(startButton->Enabled ? tr("Ready to start")
-		                                     : format(tr("Facilities remaining: {0}"), total));
+		startButton->Enabled = layout.complete();
+		if (!layout.isValid())
+		{
+			status->setText(tr("Could not fit the starting facilities."));
+		}
+		else
+		{
+			status->setText(startButton->Enabled ? tr("Ready to start")
+			                                     : format(tr("Facilities remaining: {0}"), total));
+		}
 	}
 
-	void select(StateRef<FacilityType> type)
+	void select(const UString &id)
 	{
-		selected = type;
-		roomList->setSelected(type ? roomRows.at(type.id) : nullptr);
+		selected = {state.get(), id};
+		roomList->setSelected(id.empty() ? nullptr : roomRows.at(id));
 	}
 
-	// Finalize the plan before either the player or the city organisations receive property.
 	void start()
 	{
-		if (!layout->complete())
+		if (!layout.complete())
 		{
 			return;
 		}
 		leaving = true;
-		auto loading = loadNewGame(
-		    [state = state, building = building, layout = layout]
-		    {
-			    if (!state->fillPlayerStartingProperty(building, *layout))
-			    {
-				    LogError("Could not apply the starting base layout for {0}", building.id);
-				    return false;
-			    }
-			    LogInfo("Confirmed custom starting base in {0}", building.id);
-			    state->fillOrgStartingProperty();
-			    return true;
-		    },
-		    [state = state] { return mksp<CityView>(state); });
-		// Remove the editor and replace the location screen, leaving the same stack
-		// as a standard new game. No active screen reads state during finalization.
-		fw().stageQueueCommand({StageCmd::Command::POP});
+		auto loading = finishNewGame(state, site, &layout.getPlan());
+		if (returnToLocation)
+		{
+			fw().stageQueueCommand({StageCmd::Command::POP});
+		}
 		fw().stageQueueCommand({StageCmd::Command::REPLACE, loading});
 	}
 
   public:
-	StartingBaseEditor(sp<GameState> state, StateRef<Building> building)
-	    : StartingBaseScreen({568, 402}), state(state), building(building),
-	      layout(mksp<StartingBaseLayout>(*state, *building->base_layout))
+	StartingBaseEditor(sp<GameState> state, StartingBaseSite site, bool returnToLocation)
+	    : StartingBaseScreen("startingbaselayout"), state(state), site(site),
+	      layout(*state, *site.building->base_layout), returnToLocation(returnToLocation)
 	{
-		addLabel(*form, tr("Plan Your Starting Base"), {16, 8}, {536, 22});
-		addLabel(*form, tr(building->name), {16, 30}, {536, 20});
-		addLabel(*form, tr("Left-click to place a facility. Right-click to pick one up."), {16, 50},
-		         {536, 20});
-		addLabel(*form, tr("Starting Facilities"), {288, 76}, {264, 22});
-		roomList = form->createChild<ListBox>();
-		roomList->Location = {288, 98};
-		roomList->Size = {264, 234};
-		roomList->ItemSize = 20;
-		roomList->AutoSelect = false;
-		roomList->HoverColour = {148, 148, 148};
-		roomList->SelectedColour = {236, 228, 172};
-		for (const auto &[id, count] : layout->getRemaining())
+		grid = form->findControl("GRID");
+		LogAssert(grid);
+		preview.corridors = layout.getCorridors();
+		auto buildingLabel = form->findControlTyped<Label>("BUILDING");
+		const bool showBuilding = !site.rngAfterSelection;
+		buildingLabel->setVisible(showBuilding);
+		if (showBuilding)
 		{
-			if (count == 0)
-			{
-				continue;
-			}
-			auto row = mksp<Label>("", ui().getFont("smalfont"));
-			row->Name = id;
-			row->Size = {248, 20};
-			row->TextVAlign = VerticalAlignment::Centre;
-			roomList->addItem(row);
-			roomRows.emplace(id, row);
+			buildingLabel->setText(tr(site.building->name));
 		}
-		status = addLabel(*form, "", {16, 336}, {536, 24});
-		addButton(*form, "BACK", tr("Back"), {16, 366}, {98, 26});
-		addButton(*form, "RESET", tr("Reset"), {134, 366}, {110, 26});
-		addButton(*form, "AUTO", tr("Auto Layout"), {264, 366}, {134, 26});
-		startButton = addButton(*form, "START", tr("Start Game"), {418, 366}, {134, 26});
+		roomList = form->findControlTyped<ListBox>("ROOMS");
+		for (const auto &[id, count] : layout.getRemaining())
+		{
+			roomRows.emplace(id, addRow(*roomList, id, ""));
+		}
+		status = form->findControlTyped<Label>("STATUS");
+		startButton = form->findControlTyped<TextButton>("START");
+		form->findControlTyped<TextButton>("AUTO")->Enabled = layout.isValid();
 		refresh();
 	}
 
@@ -238,8 +285,8 @@ class StartingBaseEditor : public StartingBaseScreen
 			auto tile = (mouse - gridOrigin()) / tileSize;
 			if (Event::isPressed(e->mouse().Button, Event::MouseButton::Right))
 			{
-				auto type = layout->remove(tile);
-				if (type)
+				auto type = layout.remove(tile);
+				if (!type.empty())
 				{
 					select(type);
 					refresh();
@@ -247,7 +294,7 @@ class StartingBaseEditor : public StartingBaseScreen
 			}
 			else if (Event::isPressed(e->mouse().Button, Event::MouseButton::Left) && selected)
 			{
-				if (layout->place(selected, tile))
+				if (layout.place(selected.id, tile))
 				{
 					refresh();
 				}
@@ -283,13 +330,13 @@ class StartingBaseEditor : public StartingBaseScreen
 		}
 		else if (name == "RESET")
 		{
-			layout->reset();
+			layout.reset();
 			select({});
 			refresh();
 		}
 		else if (name == "AUTO")
 		{
-			const bool placed = layout->autoPlace();
+			const bool placed = layout.autoPlace();
 			select({});
 			refresh();
 			if (!placed)
@@ -307,12 +354,12 @@ class StartingBaseEditor : public StartingBaseScreen
 	{
 		StartingBaseScreen::render();
 		const auto origin = gridOrigin();
-		BaseGraphics::renderBase(origin, layout->getPreview());
-		if (selected && overGrid() && layout->getRemaining().at(selected.id) > 0)
+		BaseGraphics::renderBase(origin, preview);
+		if (selected && overGrid() && layout.getRemaining().at(selected.id) > 0)
 		{
 			const auto tile = (mouse - origin) / tileSize;
 			const auto pos = origin + tile * tileSize;
-			const bool valid = layout->canPlace(selected, tile);
+			const bool valid = layout.canPlace(selected.id, tile);
 			if (valid)
 			{
 				fw().renderer->drawTinted(selected->sprite, pos, Colour{255, 255, 255, 160});
@@ -324,50 +371,32 @@ class StartingBaseEditor : public StartingBaseScreen
 	}
 };
 
-using StartingBaseSites = std::vector<StateRef<Building>>;
-
 class StartingBaseLocationScreen : public StartingBaseScreen
 {
   private:
-	struct Location
-	{
-		sp<TextButton> button;
-		StartingBaseSites sites;
-	};
 	sp<GameState> state;
-	std::array<Location, 3> locations;
+	sp<ListBox> buildings;
+	bool customLayout;
+	StartingBaseSite randomSite;
 
   public:
-	// Group eligible sites by choice. Random draws from the full list.
-	StartingBaseLocationScreen(sp<GameState> state, const StartingBaseSites &sites)
-	    : StartingBaseScreen({396, 222}), state(state)
+	StartingBaseLocationScreen(sp<GameState> state, bool customLayout)
+	    : StartingBaseScreen("startingbaselocation"), state(state), customLayout(customLayout)
 	{
-		addLabel(*form, tr("Choose Your Starting Base Location"), {16, 12}, {364, 24})->TextHAlign =
-		    HorizontalAlignment::Centre;
-		const std::array<const char *, 3> functions{"BUILDINGFUNCTION_SLUMS",
-		                                            "BUILDINGFUNCTION_WAREHOUSE", nullptr};
-		const std::array<UString, 3> labels{tr("Slums"), tr("Warehouses"), tr("Random")};
-		for (size_t i = 0; i < locations.size(); ++i)
+		buildings = form->findControlTyped<ListBox>("BUILDINGS");
+		addRow(*buildings, "", tr("Random"));
+		std::vector<std::pair<UString, UString>> sites;
+		for (const auto &site : state->getStartingBaseBuildings())
 		{
-			auto &location = locations[i];
-			for (const auto &site : sites)
-			{
-				if (!functions[i] || site->function.id == functions[i])
-				{
-					location.sites.push_back(site);
-				}
-			}
-			location.button = addButton(*form, "LOCATION", labels[i],
-			                            {88, 46 + static_cast<int>(i) * 32}, {220, 26});
-			location.button->Enabled = !location.sites.empty();
+			sites.emplace_back(tr(site->name), site.id);
 		}
-		if (sites.empty())
+		std::sort(sites.begin(), sites.end());
+		for (const auto &[name, id] : sites)
 		{
-			addLabel(*form, tr("No building can fit the starting facilities."), {16, 144},
-			         {364, 34})
-			    ->TextHAlign = HorizontalAlignment::Centre;
+			addRow(*buildings, id, name);
 		}
-		addButton(*form, "BACK", tr("Back"), {148, 184}, {100, 26});
+		form->findControlTyped<Label>("STATUS")->setVisible(sites.empty());
+		form->findControlTyped<TextButton>("CONTINUE")->Enabled = !sites.empty();
 	}
 
 	void eventOccurred(Event *e) override
@@ -387,65 +416,65 @@ class StartingBaseLocationScreen : public StartingBaseScreen
 		{
 			return;
 		}
-		if (e->forms().RaisedBy->Name == "BACK")
+		const auto &name = e->forms().RaisedBy->Name;
+		if (name == "BACK")
 		{
 			back();
-			return;
 		}
-		for (const auto &location : locations)
+		else if (name == "CONTINUE")
 		{
-			if (e->forms().RaisedBy != location.button || location.sites.empty())
+			auto row = buildings->getSelectedItem();
+			if (!row)
 			{
-				continue;
+				return;
 			}
-			std::uniform_int_distribution<int> pick(0, static_cast<int>(location.sites.size()) - 1);
-			auto building = location.sites[pick(state->rng)];
-			LogInfo("Selected custom starting base in {0} ({1})", building.id,
-			        building->function.id);
-			leaving = true;
-			fw().stageQueueCommand(
-			    {StageCmd::Command::PUSH, mksp<StartingBaseEditor>(state, building)});
-			return;
+			const auto id = row->Name;
+			if (!customLayout)
+			{
+				leaving = true;
+				fw().stageQueueCommand(
+				    {StageCmd::Command::REPLACE,
+				     finishNewGame(state, {{state.get(), id}, std::nullopt}, nullptr)});
+				return;
+			}
+			StartingBaseSite site{{state.get(), id}, std::nullopt};
+			if (id.empty())
+			{
+				if (!randomSite.building)
+				{
+					randomSite = previewRandomSite(*state);
+				}
+				site = randomSite;
+			}
+			if (site.building)
+			{
+				leaving = true;
+				fw().stageQueueCommand(
+				    {StageCmd::Command::PUSH, mksp<StartingBaseEditor>(state, site, true)});
+			}
 		}
 	}
 };
 
 } // namespace
 
-sp<Stage> makeNewGameLoadingScreen(sp<GameState> state, bool customStartingBase)
+sp<Stage> makeNewGameLoadingScreen(sp<GameState> state, bool chooseLocation, bool customLayout)
 {
-	auto sites = mksp<StartingBaseSites>();
+	auto site = mksp<StartingBaseSite>();
 	return loadNewGame(
-	    [state, customStartingBase, sites]
+	    [state, chooseLocation, customLayout, site]
 	    {
 		    state->loadMods();
 		    state->startGame();
 		    state->initState();
-		    if (customStartingBase)
+		    if (chooseLocation)
 		    {
-			    // Buildings can share a grid. Run the search once for each layout ID.
-			    std::map<UString, bool> fits;
-			    for (const auto &building : state->getStartingBaseBuildings())
-			    {
-				    auto [entry, inserted] = fits.emplace(building->base_layout.id, false);
-				    if (inserted)
-				    {
-					    StartingBaseLayout layout(*state, *building->base_layout);
-					    entry->second = layout.autoPlace();
-					    if (!entry->second)
-					    {
-						    LogWarning("Starting facilities do not fit in layout {0}",
-						               entry->first);
-					    }
-				    }
-				    if (entry->second)
-				    {
-					    sites->push_back(building);
-				    }
-			    }
-			    LogInfo("Custom starting base: difficulty {0}, {1} eligible buildings",
-			            state->difficulty, sites->size());
 			    return true;
+		    }
+		    if (customLayout)
+		    {
+			    *site = previewRandomSite(*state);
+			    return static_cast<bool>(site->building);
 		    }
 		    if (!state->fillPlayerStartingProperty())
 		    {
@@ -454,11 +483,15 @@ sp<Stage> makeNewGameLoadingScreen(sp<GameState> state, bool customStartingBase)
 		    state->fillOrgStartingProperty();
 		    return true;
 	    },
-	    [state, customStartingBase, sites]() -> sp<Stage>
+	    [state, chooseLocation, customLayout, site]() -> sp<Stage>
 	    {
-		    if (customStartingBase)
+		    if (chooseLocation)
 		    {
-			    return mksp<StartingBaseLocationScreen>(state, *sites);
+			    return mksp<StartingBaseLocationScreen>(state, customLayout);
+		    }
+		    if (customLayout)
+		    {
+			    return mksp<StartingBaseEditor>(state, *site, false);
 		    }
 		    return mksp<CityView>(state);
 	    });

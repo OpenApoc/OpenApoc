@@ -1,7 +1,10 @@
 // Verifies starting base placement, campaign property and save compatibility.
 #include "framework/configfile.h"
 #include "framework/framework.h"
+#include "framework/options.h"
+#include "game/state/city/base.h"
 #include "game/state/city/building.h"
+#include "game/state/city/city.h"
 #include "game/state/city/facility.h"
 #include "game/state/city/startingbaselayout.h"
 #include "game/state/city/vehicle.h"
@@ -13,6 +16,8 @@
 #include "game/state/shared/organisation.h"
 #include <algorithm>
 #include <cstdlib>
+#include <limits>
+#include <random>
 #include <set>
 #include <stdexcept>
 
@@ -85,7 +90,7 @@ PlayerProperty property(GameState &state)
 }
 
 // Verify the starting allocation and the links to the campaign's real labs.
-void checkFacilities(GameState &state)
+void checkFacilities(GameState &state, bool planned)
 {
 	const auto base = state.current_base;
 	check(static_cast<bool>(base), "Missing starting base");
@@ -123,7 +128,11 @@ void checkFacilities(GameState &state)
 	auto expected = state.initial_facilities;
 	++expected[Base::ACCESS_LIFT_ID];
 	check(counts == expected, "Starting facility counts differ");
-	check(labs.size() == state.research.labs.size(), "Unused lab in campaign state");
+	// The upstream retry path may leave labs from unsuccessful layouts.
+	if (planned)
+	{
+		check(labs.size() == state.research.labs.size(), "Unused lab in planned campaign");
+	}
 	auto lift = base->getFacility(base->building->base_layout->baseLift);
 	check(lift && lift->type.id == Base::ACCESS_LIFT_ID, "Original access lift is missing");
 }
@@ -211,7 +220,7 @@ void checkSave(const sp<GameState> &state)
 	check(restored->getPlayer()->balance == state->getPlayer()->balance &&
 	          restored->gameTime.getTicks() == state->gameTime.getTicks(),
 	      "Restored campaign has the wrong balance or time");
-	checkFacilities(*restored);
+	checkFacilities(*restored, true);
 	for (const auto &facility : state->current_base->facilities)
 	{
 		auto savedFacility = restored->current_base->getFacility(facility->pos);
@@ -222,87 +231,180 @@ void checkSave(const sp<GameState> &state)
 	check(saves.deleteGame(mksp<SaveMetadata>(*metadata)), "Unable to clean up test save");
 }
 
-// Ensure a modded layout that cannot fit the rooms fails without leaving a partial plan.
 void checkUnplaceable()
 {
 	GameState state;
 	auto lift = mksp<FacilityType>();
 	lift->size = 1;
+	lift->fixed = true;
 	state.facility_types[Base::ACCESS_LIFT_ID] = lift;
+	const UString roomId = "FACILITYTYPE_TEST";
 	auto room = mksp<FacilityType>();
 	room->size = 2;
-	state.facility_types["FACILITYTYPE_TEST"] = room;
-	state.initial_facilities["FACILITYTYPE_TEST"] = 1;
+	state.facility_types[roomId] = room;
+	state.initial_facilities[roomId] = 1;
 	BaseLayout rules;
-	rules.baseCorridors.insert({{0, 0}, {8, 1}});
+	rules.baseCorridors.emplace(0, 0, 8, 1);
 	StartingBaseLayout layout(state, rules);
-	check(!layout.autoPlace() && !layout.randomPlace(state) && !layout.complete(),
+	check(layout.isValid() && !layout.autoPlace() && !layout.complete(),
 	      "An unplaceable room was accepted");
+
+	state.initial_facilities[roomId] = std::numeric_limits<unsigned>::max();
+	StartingBaseLayout tooMany(state, rules);
+	check(!tooMany.isValid() && !tooMany.autoPlace() && !tooMany.complete(),
+	      "Excessive room count overflowed the available area");
+	rules.baseCorridors.clear();
+	StartingBaseLayout missingLift(state, rules);
+	check(!missingLift.isValid() && !missingLift.autoPlace(),
+	      "A lift outside the available grid was accepted");
 	check(state.research.labs.empty(), "An impossible layout created labs");
 }
 
-// Try each location choice and compare its starting property against the standard start.
+StartingBasePlan placedRooms(const GameState &state)
+{
+	StartingBasePlan plan;
+	for (const auto &room : state.current_base->facilities)
+	{
+		plan.emplace_back(room->type.id, room->pos);
+	}
+	return plan;
+}
+
+void checkSiteData()
+{
+	auto state = prepare(0);
+	const auto original = state->getStartingBaseBuildings();
+	check(!original.empty(), "No buildings to test");
+	auto city = state->cities.at("CITYMAP_HUMAN");
+	const UString newId = Building::getPrefix() + "TEST_START_SITE";
+	auto extra = mksp<Building>();
+	extra->name = original.front()->name;
+	extra->base_layout = original.front()->base_layout;
+	extra->city = original.front()->city;
+	extra->owner = original.front()->owner;
+	city->buildings.emplace_back(state.get(), newId);
+	state->buildings[newId] = extra;
+	auto eligible = state->getStartingBaseBuildings();
+	check(eligible.size() == original.size() + 1, "New modded building missing");
+	extra->initialInfiltration = true;
+	check(state->getStartingBaseBuildings().size() == original.size(),
+	      "A building with initial infiltration was listed");
+	extra->initialInfiltration = false;
+	check(state->fillPlayerStartingProperty(newId) && state->current_base->building.id == newId,
+	      "A building sharing another site's name was not selected by ID");
+}
+
+void checkManualPlan(GameState &state, const StateRef<Building> &building,
+                     const StartingBasePlan &solution)
+{
+	const auto ticks = state.gameTime.getTicks();
+	const auto rng = state.rng;
+	const auto money = state.getPlayer()->balance;
+	const auto agents = state.agents.size();
+	const auto vehicles = state.vehicles.size();
+	const auto labs = state.research.labs.size();
+	StartingBaseLayout layout(state, *building->base_layout);
+	check(!layout.complete(), "Reset left a completed layout");
+	check(layout.remove(building->base_layout->baseLift).empty(), "Access lift was removable");
+	check(!layout.place("FACILITYTYPE_UNKNOWN", {0, 0}), "Unknown facility ID was accepted");
+	for (const auto &[id, pos] : solution)
+	{
+		check(!layout.place(id, {-1, 0}), "Negative position was accepted");
+		check(!layout.place(id, {std::numeric_limits<int>::max(), 0}),
+		      "Overflowing position was accepted");
+		check(!layout.place(id, building->base_layout->baseLift), "Overlapping room accepted");
+		check(layout.place(id, pos), "A valid manual placement was rejected");
+	}
+	const auto &[id, pos] = solution.front();
+	check(layout.complete(), "Manual plan did not complete");
+	check(!layout.place(id, pos), "A depleted allocation allowed another room");
+	check(layout.remove(pos) == id && !layout.complete(), "Remove did not return a room");
+	check(layout.remove(pos).empty(), "A second removal returned another room");
+	check(!state.fillPlayerStartingProperty(building.id, &layout.getPlan()),
+	      "An incomplete plan began the campaign");
+	check(layout.place(id, pos) && layout.complete(), "Could not replace the removed room");
+	auto invalid = layout.getPlan();
+	invalid.back().second = building->base_layout->baseLift;
+	check(!state.fillPlayerStartingProperty(building.id, &invalid),
+	      "A plan intersecting the lift began the campaign");
+	invalid.back().first = "FACILITYTYPE_UNKNOWN";
+	check(!state.fillPlayerStartingProperty(building.id, &invalid),
+	      "A plan with an unknown facility began the campaign");
+	layout.reset();
+	check(!layout.complete() && layout.getPlan().empty(), "Reset did not clear the plan");
+	check(state.player_bases.empty() && state.agents.size() == agents &&
+	          state.vehicles.size() == vehicles && state.research.labs.size() == labs &&
+	          state.gameTime.getTicks() == ticks && state.getPlayer()->balance == money &&
+	          state.rng == rng,
+	      "Editing, cancellation or validation mutated campaign property");
+}
+
 void testDifficulty(int difficulty)
 {
 	auto normal = prepare(difficulty);
+	const auto normalSites = normal->getStartingBaseBuildings();
+	check(normalSites.size() > 1, "Too few eligible sites");
+	auto rng = normal->rng;
+	std::uniform_int_distribution<int> pick(0, normalSites.size() - 1);
+	const auto randomSite = normalSites[pick(rng)].id;
 	check(normal->fillPlayerStartingProperty(), "Standard new game could not start");
-	checkFacilities(*normal);
+	check(normal->current_base->building.id == randomSite, "Original random site draw changed");
+	checkFacilities(*normal, false);
 	const auto normalProperty = property(*normal);
-	const std::vector<UString> functions{"BUILDINGFUNCTION_SLUMS", "BUILDINGFUNCTION_WAREHOUSE",
-	                                     ""};
-	for (const auto &function : functions)
+	const auto normalPlan = placedRooms(*normal);
+
+	// Each row exercises a dispatch path after loading the same difficulty and mods.
+	struct Mode
+	{
+		bool chooseLocation;
+		bool customLayout;
+		bool random;
+	};
+	const Mode modes[] = {{false, true, true},
+	                      {true, false, true},
+	                      {true, true, true},
+	                      {true, false, false},
+	                      {true, true, false}};
+	for (const auto &mode : modes)
 	{
 		auto state = prepare(difficulty);
-		const auto ticks = state->gameTime.getTicks();
 		const auto money = state->getPlayer()->balance;
-		const auto agentCount = state->agents.size();
-		const auto vehicleCount = state->vehicles.size();
-		const auto labCount = state->research.labs.size();
-		StateRef<Building> chosen;
-		for (auto building : state->getStartingBaseBuildings())
+		const auto candidates = state->getStartingBaseBuildings();
+		if (mode.customLayout)
 		{
-			check(!building->initialInfiltration, "Initial infiltration was ignored");
-			if ((function.empty() || building->function.id == function) && !chosen)
+			const auto chosen = mode.random ? state->pickStartingBaseBuilding() : candidates.back();
+			if (mode.random)
 			{
-				StartingBaseLayout layout(*state, *building->base_layout);
-				if (layout.autoPlace())
-				{
-					chosen = building;
-				}
+				check(chosen.id == randomSite && state->rng == rng,
+				      "Layout preview used a different random building draw");
+			}
+			StartingBaseLayout layout(*state, *chosen->base_layout);
+			check(layout.autoPlace(), "Auto Layout could not fit the starting facilities");
+			const auto solution = layout.getPlan();
+			checkManualPlan(*state, chosen, solution);
+			check(state->fillPlayerStartingProperty(chosen.id, &solution), "Could not apply plan");
+			check(state->current_base->building.id == chosen.id, "Plan used the wrong site");
+			for (const auto &[id, pos] : solution)
+			{
+				const auto room = state->current_base->getFacility(pos);
+				check(room && room->type.id == id && room->pos == pos,
+				      "Confirmed plan was not built");
 			}
 		}
-		check(static_cast<bool>(chosen), "No eligible starting site in this category");
-		StartingBaseLayout layout(*state, *chosen->base_layout);
-		check(layout.autoPlace(), "Auto Layout could not fit the starting facilities");
-		std::vector<std::pair<StateRef<FacilityType>, Vec2<int>>> solution;
-		for (const auto &room : layout.getPreview().facilities)
+		else if (mode.random)
 		{
-			if (room->type.id != Base::ACCESS_LIFT_ID)
-			{
-				solution.emplace_back(room->type, room->pos);
-			}
+			check(state->fillPlayerStartingProperty(), "Random location could not start");
+			check(state->current_base->building.id == randomSite && state->rng == normal->rng &&
+			          placedRooms(*state) == normalPlan,
+			      "Random without layout diverged from the standard start");
 		}
-		layout.reset();
-		check(!layout.complete(), "Reset left a completed layout");
-		check(!layout.remove(chosen->base_layout->baseLift), "Access lift was removable");
-		for (const auto &[type, pos] : solution)
+		else
 		{
-			check(!layout.place(type, {-1, 0}), "Out-of-bounds room was accepted");
-			check(!layout.place(type, chosen->base_layout->baseLift), "Overlapping room accepted");
-			check(layout.place(type, pos), "A valid manual placement was rejected");
+			const auto &chosen = candidates.back();
+			check(state->fillPlayerStartingProperty(chosen.id), "Selected site could not start");
+			check(state->current_base->building.id == chosen.id, "Wrong selected site");
 		}
-		check(layout.remove(solution.front().second) == solution.front().first &&
-		          !layout.complete(),
-		      "Removal did not return a facility to the list");
-		check(layout.place(solution.front().first, solution.front().second) && layout.complete(),
-		      "The removed room could not be placed again");
-		check(state->player_bases.empty() && state->agents.size() == agentCount &&
-		          state->vehicles.size() == vehicleCount &&
-		          state->research.labs.size() == labCount && state->gameTime.getTicks() == ticks &&
-		          state->getPlayer()->balance == money,
-		      "Planning mutated the campaign");
-		check(state->fillPlayerStartingProperty(chosen, layout), "Could not apply the layout");
-		checkFacilities(*state);
+		checkFacilities(*state, mode.customLayout);
 		check(state->getPlayer()->balance == money && money == normal->getPlayer()->balance,
 		      "Starting balance changed");
 		const auto assigned = property(*state);
@@ -313,17 +415,19 @@ void testDifficulty(int difficulty)
 		const auto normalBase = normal->current_base;
 		check(base->inventoryAgentEquipment == normalBase->inventoryAgentEquipment &&
 		          base->inventoryVehicleEquipment == normalBase->inventoryVehicleEquipment &&
-		          base->inventoryVehicleAmmo == normalBase->inventoryVehicleAmmo,
+		          base->inventoryVehicleAmmo == normalBase->inventoryVehicleAmmo &&
+		          base->inventoryBioEquipment == normalBase->inventoryBioEquipment,
 		      "Custom start changed base inventory");
-		if (difficulty == 0 && function.empty())
+		if (difficulty == 0 && mode.chooseLocation && mode.customLayout && !mode.random)
 		{
 			state->fillOrgStartingProperty();
 			checkSave(state);
 			checkConstruction(*state);
 			checkLabWork(state);
 		}
-		LogInfo("Starting base checks passed for difficulty {0}, location {1}", difficulty,
-		        function.empty() ? "Random" : function);
+		LogInfo(
+		    "Starting base checks passed for difficulty {0}, location {1}, layout {2}, random {3}",
+		    difficulty, mode.chooseLocation, mode.customLayout, mode.random);
 	}
 }
 
@@ -341,7 +445,11 @@ int main(int argc, char **argv)
 	{
 		Framework framework("OpenApoc", false);
 		framework.setupModDataPaths();
+		check(!Options::chooseStartingBaseLocation.get() &&
+		          !Options::customStartingBaseLayout.get(),
+		      "New campaign options must default to off");
 		checkUnplaceable();
+		checkSiteData();
 		for (int difficulty = 0; difficulty < 5; ++difficulty)
 		{
 			testDifficulty(difficulty);

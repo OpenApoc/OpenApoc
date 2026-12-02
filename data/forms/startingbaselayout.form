@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<openapoc>
+  <form id="FORM_STARTINGBASELAYOUT">
+    <style>
+      <position x="centre" y="centre"/>
+      <size width="600" height="430"/>
+      <backcolour r="48" g="48" b="52"/>
+      <label id="TITLE" text="Plan Your Starting Base" isclickable="false">
+        <position x="16" y="8"/>
+        <size width="568" height="22"/>
+        <alignment horizontal="left" vertical="centre"/>
+        <font>smalfont</font>
+      </label>
+      <label id="BUILDING" isclickable="false">
+        <position x="16" y="30"/>
+        <size width="568" height="22"/>
+        <alignment horizontal="left" vertical="centre"/>
+        <font>smalfont</font>
+      </label>
+      <label id="HINT" text="Left-click to place a facility. Right-click to pick one up." isclickable="false">
+        <position x="16" y="52"/>
+        <size width="568" height="24"/>
+        <alignment horizontal="left" vertical="centre"/>
+        <font>smalfont</font>
+      </label>
+      <control id="GRID" isclickable="false">
+        <position x="16" y="82"/>
+        <size width="256" height="256"/>
+      </control>
+      <label id="ROOMS_TITLE" text="Starting Facilities" isclickable="false">
+        <position x="288" y="82"/>
+        <size width="296" height="22"/>
+        <alignment horizontal="left" vertical="centre"/>
+        <font>smalfont</font>
+      </label>
+      <listbox id="ROOMS">
+        <position x="288" y="104"/>
+        <size width="296" height="234"/>
+        <item size="32" spacing="2"/>
+        <hovercolour r="148" g="148" b="148"/>
+        <selcolour r="236" g="228" b="172"/>
+        <autoselect>false</autoselect>
+      </listbox>
+      <label id="STATUS" isclickable="false">
+        <position x="16" y="344"/>
+        <size width="568" height="36"/>
+        <alignment horizontal="left" vertical="centre"/>
+        <font>smalfont</font>
+      </label>
+      <textbutton id="BACK" text="Back">
+        <position x="16" y="390"/>
+        <size width="122" height="26"/>
+        <font>smalfont</font>
+      </textbutton>
+      <textbutton id="RESET" text="Reset">
+        <position x="158" y="390"/>
+        <size width="122" height="26"/>
+        <font>smalfont</font>
+      </textbutton>
+      <textbutton id="AUTO" text="Auto Layout">
+        <position x="300" y="390"/>
+        <size width="132" height="26"/>
+        <font>smalfont</font>
+      </textbutton>
+      <textbutton id="START" text="Start Game">
+        <position x="452" y="390"/>
+        <size width="132" height="26"/>
+        <font>smalfont</font>
+      </textbutton>
+    </style>
+  </form>
+</openapoc>

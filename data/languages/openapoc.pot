@@ -1855,12 +1855,6 @@ msgstr ""
 msgid "Could not start the campaign. See the log for details."
 msgstr ""
 
-msgid "Custom Starting Base"
-msgstr ""
-
-msgid "Custom Starting Base: {0}"
-msgstr ""
-
 msgid "Facilities remaining: {0}"
 msgstr ""
 
@@ -1868,9 +1862,6 @@ msgid "Left-click to place a facility. Right-click to pick one up."
 msgstr ""
 
 msgid "New Game"
-msgstr ""
-
-msgid "No building can fit the starting facilities."
 msgstr ""
 
 msgid "Off"
@@ -1891,17 +1882,32 @@ msgstr ""
 msgid "Reset"
 msgstr ""
 
-msgid "Slums"
-msgstr ""
-
 msgid "Start Game"
 msgstr ""
 
 msgid "Starting Facilities"
 msgstr ""
 
-msgid "Warehouses"
+msgid "{0} x{1}"
 msgstr ""
 
-msgid "{0} x{1}"
+msgid "Choose Starting Base Location"
+msgstr ""
+
+msgid "Choose Starting Base Location: {0}"
+msgstr ""
+
+msgid "Custom Starting Base Layout"
+msgstr ""
+
+msgid "Custom Starting Base Layout: {0}"
+msgstr ""
+
+msgid "Continue"
+msgstr ""
+
+msgid "No buildings are available for the starting base."
+msgstr ""
+
+msgid "Campaign Options"
 msgstr ""

@@ -2,6 +2,7 @@
 
 #include "game/state/city/economyinfo.h"
 #include "game/state/city/research.h"
+#include "game/state/city/startingbaselayout.h"
 #include "game/state/gameeventtypes.h"
 #include "game/state/gametime.h"
 #include "game/state/rules/city/organisationraid.h"
@@ -30,7 +31,6 @@ class DoodadType;
 class VEquipmentType;
 class VAmmoType;
 class BaseLayout;
-class StartingBaseLayout;
 class HazardType;
 class UFOGrowth;
 class UFOIncursion;
@@ -234,8 +234,14 @@ class GameState : public std::enable_shared_from_this<GameState>
 	void fillOrgStartingProperty();
 	std::vector<StateRef<Building>> getStartingBaseBuildings() const;
 	bool fillPlayerStartingProperty();
-	bool fillPlayerStartingProperty(StateRef<Building> building, const StartingBaseLayout &layout);
+	StateRef<Building> pickStartingBaseBuilding();
+	bool fillPlayerStartingProperty(const UString &buildingId,
+	                                const StartingBasePlan *plan = nullptr);
 
+  private:
+	void grantPlayerStartingProperty(const sp<Base> &base);
+
+  public:
 	void invasion();
 
 	// Returns true if we can go at max speed (IE push all update loops to 5 minute intervals -

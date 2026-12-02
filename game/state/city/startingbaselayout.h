@@ -1,46 +1,48 @@
-// Stores a starting base plan and applies it to the campaign after confirmation.
 #pragma once
 
-#include "game/state/city/base.h"
+#include "library/strings.h"
+#include "library/vec.h"
+#include <cstdint>
+#include <map>
+#include <vector>
 
 namespace OpenApoc
 {
 
-// Detached preview. Only build() creates campaign facilities and their labs.
+class BaseLayout;
+class GameState;
+
+using StartingBasePlan = std::vector<std::pair<UString, Vec2<int>>>;
+
 class StartingBaseLayout
 {
   private:
-	const GameState &state;
-	const BaseLayout &layout;
-	Base preview;
+	struct Room
+	{
+		int size;
+		unsigned count;
+	};
+	std::vector<std::vector<bool>> corridors;
+	std::map<UString, Room> rooms;
 	std::map<UString, unsigned> remaining;
+	StartingBasePlan plan;
+	uint64_t liftTiles = 0;
+	uint64_t occupied = 0;
 	bool valid = false;
 
-	// Expand the remaining counts into the room order used by the search.
-	std::vector<StateRef<FacilityType>> rooms() const;
-
   public:
-	// Create an empty plan for the building's grid and the campaign's initial facilities.
 	StartingBaseLayout(const GameState &state, const BaseLayout &layout);
 
-	const Base &getPreview() const { return preview; }
-	const std::map<UString, unsigned> &getRemaining() const { return remaining; }
-	bool canPlace(StateRef<FacilityType> type, Vec2<int> pos) const;
-	// Place a room from the starting allocation. Invalid moves leave the plan unchanged.
-	bool place(StateRef<FacilityType> type, Vec2<int> pos);
-	// Return the removed room type, or an empty reference for an empty tile or the lift.
-	StateRef<FacilityType> remove(Vec2<int> pos);
-	// Restore the starting allocation and keep the lift in place.
+	const auto &getCorridors() const { return corridors; }
+	const auto &getRemaining() const { return remaining; }
+	const StartingBasePlan &getPlan() const { return plan; }
+	bool isValid() const { return valid; }
+	bool canPlace(const UString &id, Vec2<int> pos) const;
+	bool place(const UString &id, Vec2<int> pos);
+	UString remove(Vec2<int> pos);
 	void reset();
 	bool complete() const;
-	// Replace the current plan with a full fit found by a bounded search.
 	bool autoPlace();
-	// Try the normal random layout first and use the bounded search if it cannot find one.
-	bool randomPlace(GameState &state);
-	// Commit the rooms to a base that still has only its lift. Return false on mismatch.
-	bool applyTo(GameState &state, Base &base) const;
-	// Build the complete plan on its original site. Return null if the plan cannot be used.
-	sp<Base> build(GameState &state, StateRef<Building> building) const;
 };
 
 } // namespace OpenApoc

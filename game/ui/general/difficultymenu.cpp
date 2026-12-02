@@ -16,12 +16,15 @@ namespace OpenApoc
 DifficultyMenu::DifficultyMenu() : Stage(), difficultymenuform(ui().getForm("difficultymenu"))
 {
 	LogAssert(difficultymenuform);
-	// Add the option to the loaded form so existing localized forms still work.
-	customBaseButton = difficultymenuform->createChild<TextButton>("", ui().getFont("smalfont"));
-	customBaseButton->Name = "BUTTON_CUSTOM_STARTING_BASE";
-	customBaseButton->Size = {300, 30};
-	customBaseButton->Location = {(difficultymenuform->Size.x - customBaseButton->Size.x) / 2, 146};
-	updateCustomBaseButton();
+	// Older localized difficulty forms load the shared button separately.
+	if (!difficultymenuform->findControl("BUTTON_CAMPAIGN_OPTIONS"))
+	{
+		auto button = ui().getForm("campaignoptionsbutton");
+		LogAssert(button);
+		button->setParent(difficultymenuform);
+	}
+	difficultymenuform->findControlTyped<TextButton>("BUTTON_CAMPAIGN_OPTIONS")
+	    ->setText(tr("Campaign Options"));
 }
 
 DifficultyMenu::~DifficultyMenu() = default;
@@ -30,25 +33,55 @@ void DifficultyMenu::begin() {}
 
 void DifficultyMenu::pause() {}
 
-void DifficultyMenu::resume()
-{
-	leaving = false;
-	updateCustomBaseButton();
-}
+void DifficultyMenu::resume() { leaving = false; }
 
 void DifficultyMenu::finish() {}
 
-// Use a single translatable label with an independently translated setting value.
-void DifficultyMenu::updateCustomBaseButton()
+void DifficultyMenu::updateStartingBaseOptions()
 {
-	customBaseButton->setText(format(tr("Custom Starting Base: {0}"),
-	                                 Options::customStartingBase.get() ? tr("On") : tr("Off")));
+	optionsform->findControlTyped<TextButton>("LOCATION")
+	    ->setText(format(tr("Choose Starting Base Location: {0}"),
+	                     Options::chooseStartingBaseLocation.get() ? tr("On") : tr("Off")));
+	optionsform->findControlTyped<TextButton>("LAYOUT")->setText(
+	    format(tr("Custom Starting Base Layout: {0}"),
+	           Options::customStartingBaseLayout.get() ? tr("On") : tr("Off")));
 }
 
 void DifficultyMenu::eventOccurred(Event *e)
 {
 	if (leaving)
 	{
+		return;
+	}
+	if (optionsform)
+	{
+		optionsform->eventOccured(e);
+		if (e->type() == EVENT_KEY_DOWN && e->keyboard().KeyCode == SDLK_ESCAPE)
+		{
+			optionsform = nullptr;
+		}
+		else if (e->type() == EVENT_FORM_INTERACTION &&
+		         e->forms().EventFlag == FormEventType::ButtonClick)
+		{
+			const auto &name = e->forms().RaisedBy->Name;
+			if (name == "OK")
+			{
+				optionsform = nullptr;
+			}
+			else
+			{
+				if (name == "LOCATION")
+				{
+					Options::chooseStartingBaseLocation.set(
+					    !Options::chooseStartingBaseLocation.get());
+				}
+				else if (name == "LAYOUT")
+				{
+					Options::customStartingBaseLayout.set(!Options::customStartingBaseLayout.get());
+				}
+				updateStartingBaseOptions();
+			}
+		}
 		return;
 	}
 	difficultymenuform->eventOccured(e);
@@ -65,10 +98,12 @@ void DifficultyMenu::eventOccurred(Event *e)
 
 	if (e->type() == EVENT_FORM_INTERACTION && e->forms().EventFlag == FormEventType::ButtonClick)
 	{
-		if (e->forms().RaisedBy == customBaseButton)
+		if (e->forms().RaisedBy->Name == "BUTTON_CAMPAIGN_OPTIONS")
 		{
-			Options::customStartingBase.set(!Options::customStartingBase.get());
-			updateCustomBaseButton();
+			optionsform = ui().getForm("startingbaseoptions");
+			LogAssert(optionsform);
+			optionsform->findControlTyped<TextButton>("OK")->setText(tr("OK"));
+			updateStartingBaseOptions();
 			return;
 		}
 		int difficulty;
@@ -104,14 +139,32 @@ void DifficultyMenu::eventOccurred(Event *e)
 		leaving = true;
 		fw().stageQueueCommand(
 		    {StageCmd::Command::PUSH,
-		     makeNewGameLoadingScreen(loadedState, Options::customStartingBase.get())});
+		     makeNewGameLoadingScreen(loadedState, Options::chooseStartingBaseLocation.get(),
+		                              Options::customStartingBaseLayout.get())});
 		return;
 	}
 }
 
-void DifficultyMenu::update() { difficultymenuform->update(); }
+void DifficultyMenu::update()
+{
+	difficultymenuform->update();
+	if (optionsform)
+	{
+		optionsform->update();
+	}
+}
 
-void DifficultyMenu::render() { difficultymenuform->render(); }
+void DifficultyMenu::render()
+{
+	if (optionsform)
+	{
+		optionsform->render();
+	}
+	else
+	{
+		difficultymenuform->render();
+	}
+}
 
 bool DifficultyMenu::isTransition() { return false; }
 }; // namespace OpenApoc

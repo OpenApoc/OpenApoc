@@ -2,7 +2,7 @@ PROJECT (OpenApoc_Tests CXX C)
 
 set (TEST_LIST test_rect test_voxel test_tilemap test_rng test_images
 		test_unicode test_colour test_backtrace test_strings
-		test_gravlift_lineoffire test_squad_assignment)
+		test_gravlift_lineoffire test_squad_assignment test_starting_base)
 
 foreach(TEST ${TEST_LIST})
 		add_executable(${TEST} ${TEST}.cpp)
@@ -10,8 +10,14 @@ foreach(TEST ${TEST_LIST})
 		target_link_libraries(${TEST} OpenApoc_Library OpenApoc_Framework
 				OpenApoc_GameState)
 		target_compile_definitions(${TEST} PRIVATE -DUNIT_TEST)
+		set(test_args)
+		if("${TEST}" STREQUAL "test_starting_base")
+				list(APPEND test_args --Game.ModPath=${CMAKE_SOURCE_DIR}/data/mods --Game.Mods=base
+						--Game.Save.Directory=${CMAKE_CURRENT_BINARY_DIR}/starting-base-saves
+						--OpenApoc.NewFeature.SeedRng=false --Config.Read=false --Config.Save=false)
+		endif()
 		add_test(NAME ${TEST} COMMAND ${TEST}
-				--Framework.CD=${CD_PATH} --Framework.Data=${CMAKE_SOURCE_DIR}/data)
+				--Framework.CD=${CD_PATH} --Framework.Data=${CMAKE_SOURCE_DIR}/data ${test_args})
 endforeach()
 
 # test_serialize requires args so needs to be slightly separate
@@ -25,15 +31,6 @@ add_test(NAME ${TEST}_difficulty0 COMMAND ${TEST}
 		${CMAKE_SOURCE_DIR}/data/mods/base/data/submods/org.openapoc.base/difficulty0
 		${CMAKE_SOURCE_DIR}/data/mods/base/base_gamestate
 		--Framework.CD=${CD_PATH} --Framework.Data=${CMAKE_SOURCE_DIR}/data)
-
-add_executable(test_starting_base test_starting_base.cpp)
-target_link_libraries(test_starting_base OpenApoc_Library OpenApoc_Framework OpenApoc_GameState)
-target_compile_definitions(test_starting_base PRIVATE -DUNIT_TEST)
-add_test(NAME test_starting_base COMMAND test_starting_base
-		--Framework.CD=${CD_PATH} --Framework.Data=${CMAKE_SOURCE_DIR}/data
-		--Game.ModPath=${CMAKE_SOURCE_DIR}/data/mods --Game.Mods=base
-		--Game.Save.Directory=${CMAKE_CURRENT_BINARY_DIR}/starting-base-saves
-		--OpenApoc.NewFeature.SeedRng=false --Config.Read=false --Config.Save=false)
 
 # test_lab_assignment requires args (same as test_serialize)
 set(TEST test_lab_assignment)

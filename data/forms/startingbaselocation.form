@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<openapoc>
+  <form id="FORM_STARTINGBASELOCATION">
+    <style>
+      <position x="centre" y="centre"/>
+      <size width="484" height="354"/>
+      <backcolour r="48" g="48" b="52"/>
+      <label id="TITLE" text="Choose Your Starting Base Location" isclickable="false">
+        <position x="16" y="10"/>
+        <size width="452" height="24"/>
+        <alignment horizontal="centre" vertical="centre"/>
+        <font>smalfont</font>
+      </label>
+      <listbox id="BUILDINGS">
+        <position x="16" y="44"/>
+        <size width="452" height="230"/>
+        <item size="24" spacing="2"/>
+        <hovercolour r="148" g="148" b="148"/>
+        <selcolour r="236" g="228" b="172"/>
+        <autoselect>true</autoselect>
+      </listbox>
+      <label id="STATUS" text="No buildings are available for the starting base." isclickable="false">
+        <position x="16" y="280"/>
+        <size width="452" height="28"/>
+        <alignment horizontal="centre" vertical="centre"/>
+        <font>smalfont</font>
+      </label>
+      <textbutton id="BACK" text="Back">
+        <position x="16" y="312"/>
+        <size width="130" height="26"/>
+        <font>smalfont</font>
+      </textbutton>
+      <textbutton id="CONTINUE" text="Continue">
+        <position x="338" y="312"/>
+        <size width="130" height="26"/>
+        <font>smalfont</font>
+      </textbutton>
+    </style>
+  </form>
+</openapoc>

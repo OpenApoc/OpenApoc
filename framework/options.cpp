@@ -101,7 +101,8 @@ void dumpOptionsToLog()
 	dumpOption(optionInstantExplosionDamage);
 	dumpOption(optionGravliftSounds);
 	dumpOption(optionNoScrollSounds);
-	dumpOption(customStartingBase);
+	dumpOption(chooseStartingBaseLocation);
+	dumpOption(customStartingBaseLayout);
 	dumpOption(optionNoInstantThrows);
 	dumpOption(optionFerryChecksRelationshipWhenBuying);
 	dumpOption(optionAllowManualCityTeleporters);
@@ -343,8 +344,10 @@ ConfigOptionBool optionInstantExplosionDamage("OpenApoc.NewFeature", "InstantExp
                                               tr("Explosions damage instantly"), true);
 ConfigOptionBool optionGravliftSounds("OpenApoc.NewFeature", "GravliftSounds",
                                       tr("Gravlift sounds"), true);
-ConfigOptionBool customStartingBase("OpenApoc.NewFeature", "CustomStartingBase",
-                                    tr("Custom Starting Base"), false);
+ConfigOptionBool chooseStartingBaseLocation("OpenApoc.NewFeature", "ChooseStartingBaseLocation",
+                                            "Choose Starting Base Location", false);
+ConfigOptionBool customStartingBaseLayout("OpenApoc.NewFeature", "CustomStartingBaseLayout",
+                                          "Custom Starting Base Layout", false);
 ConfigOptionBool optionNoScrollSounds("OpenApoc.NewFeature", "NoScrollSounds",
                                       tr("Disable scrolling sounds"), false);
 ConfigOptionBool optionNoInstantThrows("OpenApoc.NewFeature", "NoInstantThrows",

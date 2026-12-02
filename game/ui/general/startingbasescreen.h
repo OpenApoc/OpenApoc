@@ -10,6 +10,6 @@ class GameState;
 class Stage;
 
 // Load the selected difficulty and open the planner or start the standard campaign.
-sp<Stage> makeNewGameLoadingScreen(sp<GameState> state, bool customStartingBase);
+sp<Stage> makeNewGameLoadingScreen(sp<GameState> state, bool chooseLocation, bool customLayout);
 
 } // namespace OpenApoc

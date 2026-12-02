@@ -33,7 +33,6 @@ class Base : public StateObject<Base>, public std::enable_shared_from_this<Base>
 	StateRef<Building> building;
 
 	Base() = default;
-	explicit Base(const BaseLayout &layout);
 
 	static constexpr int SIZE = 8;
 	static constexpr const char *ACCESS_LIFT_ID = "FACILITYTYPE_ACCESS_LIFT";
@@ -46,6 +45,9 @@ class Base : public StateObject<Base>, public std::enable_shared_from_this<Base>
 		Indestructible,
 	};
 
+	static std::vector<std::vector<bool>> makeCorridors(const BaseLayout &layout);
+	static bool fitsInCorridors(const std::vector<std::vector<bool>> &corridors, Vec2<int> pos,
+	                            int size);
 	Base(GameState &state, StateRef<Building> building);
 	// Give an existing empty base the initial rooms using standard random placement.
 	void startingBase(GameState &state);

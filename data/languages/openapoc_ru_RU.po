@@ -32,12 +32,6 @@ msgstr "Не удалось разместить все помещения."
 msgid "Could not start the campaign. See the log for details."
 msgstr "Не удалось начать кампанию. Подробности в журнале."
 
-msgid "Custom Starting Base"
-msgstr "Настройка стартовой базы"
-
-msgid "Custom Starting Base: {0}"
-msgstr "Настройка стартовой базы: {0}"
-
 msgid "Facilities remaining: {0}"
 msgstr "Осталось помещений: {0}"
 
@@ -46,9 +40,6 @@ msgstr "Левая кнопка размещает помещение, прав�
 
 msgid "New Game"
 msgstr "Новая игра"
-
-msgid "No building can fit the starting facilities."
-msgstr "Нет зданий, в которых поместятся все помещения."
 
 msgid "Off"
 msgstr "Выкл."
@@ -68,17 +59,32 @@ msgstr "Всё готово к началу"
 msgid "Reset"
 msgstr "Сбросить"
 
-msgid "Slums"
-msgstr "Трущобы"
-
 msgid "Start Game"
 msgstr "Начать игру"
 
 msgid "Starting Facilities"
 msgstr "Стартовые помещения"
 
-msgid "Warehouses"
-msgstr "Склады"
-
 msgid "{0} x{1}"
 msgstr "{0} x{1}"
+
+msgid "Choose Starting Base Location"
+msgstr "Выбор расположения стартовой базы"
+
+msgid "Choose Starting Base Location: {0}"
+msgstr "Выбор расположения стартовой базы: {0}"
+
+msgid "Custom Starting Base Layout"
+msgstr "Своя планировка стартовой базы"
+
+msgid "Custom Starting Base Layout: {0}"
+msgstr "Своя планировка стартовой базы: {0}"
+
+msgid "Continue"
+msgstr "Продолжить"
+
+msgid "No buildings are available for the starting base."
+msgstr "Нет доступных зданий для стартовой базы."
+
+msgid "Campaign Options"
+msgstr "Настройки кампании"
