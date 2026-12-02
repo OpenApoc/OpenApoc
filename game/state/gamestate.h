@@ -103,6 +103,15 @@ class GameState : public std::enable_shared_from_this<GameState>
 	StateRefMap<EquipmentSet> equipment_sets;
 	StateRefMap<BuildingFunction> building_functions;
 	sp<Battle> current_battle;
+
+	// The original's battle AI learning data (doc/battle-ai-spec.md, sections 1 and 7):
+	// graded experiences as text records "net inputs class values...;" (empty: the factory
+	// EXPER0.DAT), whether the model has been rebuilt from them (otherwise BRAIN0.DAT is used),
+	// and the two weapon-effectiveness tables by damage type (armour class x target class)
+	UString battleAIExperience;
+	bool battleAIModelRebuilt = false;
+	std::map<UString, std::vector<int>> battleAIWeaponTableAttacker;
+	std::map<UString, std::vector<int>> battleAIWeaponTableVictim;
 	sp<CityCommonImageList> city_common_image_list;
 	sp<CityCommonSampleList> city_common_sample_list;
 	sp<BattleCommonImageList> battle_common_image_list;

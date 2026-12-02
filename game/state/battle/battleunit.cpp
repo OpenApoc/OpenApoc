@@ -6,6 +6,7 @@
 #include "framework/framework.h"
 #include "framework/sound.h"
 #include "game/state/battle/ai/aitype.h"
+#include "game/state/battle/ai/battleaioriginal.h"
 #include "game/state/battle/ai/unitaihelper.h"
 #include "game/state/battle/battle.h"
 #include "game/state/battle/battleitem.h"
@@ -1819,6 +1820,12 @@ bool BattleUnit::applyDamage(GameState &state, int power, StateRef<DamageType> d
 	if (damage <= 0)
 	{
 		return false;
+	}
+
+	if (state.current_battle && state.current_battle->originalAI)
+	{
+		state.current_battle->originalAI->unitHit(state, *this, attacker, damageType, bodyPart,
+		                                          damage, power);
 	}
 
 	// Smoke, fire and stun damage does not damage armor
@@ -4820,6 +4827,10 @@ bool BattleUnit::useSpawner(GameState &state, const AEquipmentType &item)
 
 void BattleUnit::die(GameState &state, StateRef<BattleUnit> attacker, bool violently)
 {
+	if (state.current_battle && state.current_battle->originalAI)
+	{
+		state.current_battle->originalAI->unitDown(state, *this, attacker, true);
+	}
 	auto attackerOrg = attacker ? attacker->agent->owner : nullptr;
 	auto ourOrg = agent->owner;
 	if (attacker && attackerOrg == state.getPlayer() &&
@@ -5009,6 +5020,10 @@ void BattleUnit::die(GameState &state, StateRef<BattleUnit> attacker, bool viole
 
 void BattleUnit::fallUnconscious(GameState &state, StateRef<BattleUnit> attacker)
 {
+	if (state.current_battle && state.current_battle->originalAI)
+	{
+		state.current_battle->originalAI->unitDown(state, *this, attacker, false);
+	}
 	// Adjust relationships
 	if (attacker)
 	{

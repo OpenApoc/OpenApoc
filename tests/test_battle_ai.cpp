@@ -4,9 +4,20 @@
 #include "framework/data.h"
 #include "framework/framework.h"
 #include "framework/logger.h"
+#include "game/state/battle/ai/battleaioriginal.h"
 #include "game/state/battle/ai/brainmodel.h"
+#include "game/state/battle/battle.h"
+#include "game/state/battle/battleunit.h"
+#include "game/state/city/building.h"
+#include "game/state/city/city.h"
+#include "game/state/city/vehicle.h"
 #include "game/state/gamestate.h"
+#include "game/state/rules/agenttype.h"
+#include "game/state/rules/battle/battlemap.h"
+#include "game/state/shared/agent.h"
+#include "game/state/shared/organisation.h"
 #include <cmath>
+#include <glm/glm.hpp>
 #include <iostream>
 
 using namespace OpenApoc;
@@ -135,6 +146,129 @@ static bool test_rebuild(sp<GameState>)
 	return true;
 }
 
+// Spec 4..7: an alien raid with civilians runs; the squad and unit layers make decisions, units
+// move, orders are graded and the model is rebuilt at the end
+static bool runBattle(sp<GameState> state, bool turnBased)
+{
+	StateRef<Building> building;
+	for (auto &c : state->cities)
+	{
+		for (auto &b : c.second->buildings)
+		{
+			if (!b->base && b->battle_map && !building)
+			{
+				building = b;
+			}
+		}
+	}
+	std::list<StateRef<Agent>> agents;
+	for (auto &a : state->agents)
+	{
+		if (a.second->type->role == AgentType::Role::Soldier &&
+		    a.second->owner == state->getPlayer())
+		{
+			agents.emplace_back(state.get(), a.first);
+		}
+	}
+	StateRef<Vehicle> craft;
+	for (auto &v : state->vehicles)
+	{
+		if (v.second->owner == state->getPlayer() && !craft)
+		{
+			craft = {state.get(), v.first};
+		}
+	}
+	if (!building || agents.empty() || !craft)
+	{
+		LogError("No building, agents or craft for the battle");
+		return false;
+	}
+	std::map<StateRef<AgentType>, int> aliens = {{{state.get(), "AGENTTYPE_BRAINSUCKER"}, 3},
+	                                             {{state.get(), "AGENTTYPE_ANTHROPOD"}, 4},
+	                                             {{state.get(), "AGENTTYPE_SPITTER"}, 2}};
+	const int guards = 0, civilians = 6;
+	Battle::beginBattle(*state, false, state->getAliens(), agents, &aliens, &guards, &civilians,
+	                    craft, building);
+	if (!state->current_battle)
+	{
+		LogError("Battle did not start");
+		return false;
+	}
+	if (turnBased)
+	{
+		state->current_battle->setMode(Battle::Mode::TurnBased);
+	}
+	Battle::enterBattle(*state);
+	auto battle = state->current_battle;
+	int playerTurns = 0;
+	std::map<UString, Vec3<float>> start;
+	for (auto &u : battle->units)
+	{
+		start[u.first] = u.second->position;
+	}
+	const size_t experienceBefore = state->battleAIExperience.size();
+	// Turn-based counts idle time in updates, so step it in small increments; the player passes
+	// at once, interrupts included
+	const unsigned step = turnBased ? BattleAIOriginal::OG_TICK : TICKS_PER_SECOND;
+	const int steps = 240 * TICKS_PER_SECOND / step;
+	for (int i = 0; i < steps; i++)
+	{
+		state->gameTime.addTicks(step);
+		battle->update(*state, step);
+		if (!turnBased)
+		{
+			continue;
+		}
+		bool playerInterrupt = !battle->interruptUnits.empty();
+		for (auto &e : battle->interruptUnits)
+		{
+			playerInterrupt = playerInterrupt && e.first->owner == state->getPlayer();
+		}
+		if (playerInterrupt)
+		{
+			battle->interruptUnits.clear();
+		}
+		if (battle->currentActiveOrganisation == state->getPlayer())
+		{
+			playerTurns++;
+			battle->endTurn(*state);
+		}
+	}
+	auto &ai = *battle->originalAI;
+	int moved = 0, aiUnits = 0;
+	for (auto &u : battle->units)
+	{
+		if (u.second->owner == state->getPlayer())
+		{
+			continue;
+		}
+		aiUnits++;
+		if (glm::distance(start[u.first], u.second->position) > 2.0f)
+		{
+			moved++;
+		}
+	}
+	printf("Battle (%s): %d squad decisions, %d unit decisions, %d graded, %d of %d AI units "
+	       "moved, %d player turns\n",
+	       turnBased ? "turn-based" : "real time", ai.squadDecisions, ai.unitDecisions,
+	       ai.experiencesGraded, moved, aiUnits, playerTurns);
+	bool ok = ai.squadDecisions > 0 && moved > 0 && ai.experiencesGraded > 0 &&
+	          state->battleAIExperience.size() > experienceBefore;
+	ai.battleEnded(*state);
+	ok = ok && state->battleAIModelRebuilt;
+	// The rebuilt model is built from what the state holds now
+	BrainModel model;
+	model.rebuild(BattleAIOriginal::readExperiences(*state));
+	ok = ok && model.findNet(1) && model.findNet(101);
+	// Turn-based: the AI's turns end and the player gets turns again
+	ok = ok && (!turnBased || playerTurns > 2);
+	state->current_battle.reset();
+	return ok;
+}
+
+static bool test_battle(sp<GameState> state) { return runBattle(state, false); }
+static bool test_battle_turn_based(sp<GameState> state) { return runBattle(state, true); }
+
 int main(int argc, char **argv)
 {
 	config().addPositionalArgument("common", "Common gamestate to load");
@@ -160,8 +294,12 @@ int main(int argc, char **argv)
 		LogError("Failed to load gamestate");
 		return EXIT_FAILURE;
 	}
+	config().set("OpenApoc.NewFeature.SeedRng", false);
+	state->rng.seed(424242ULL);
 	state->startGame();
 	state->initState();
+	state->fillPlayerStartingProperty();
+	state->fillOrgStartingProperty();
 
 	struct NamedTest
 	{
@@ -172,12 +310,14 @@ int main(int argc, char **argv)
 	    {"probit", test_probit},
 	    {"factory model", test_factory_model},
 	    {"rebuild", test_rebuild},
+	    {"battle", test_battle},
+	    {"battle turn-based", test_battle_turn_based},
 	};
 	int failed = 0;
 	for (auto &t : tests)
 	{
 		const bool ok = t.fn(state);
-		LogInfo("{0}: {1}", t.name, ok ? "passed" : "FAILED");
+		printf("%s: %s\n", t.name, ok ? "passed" : "FAILED");
 		if (!ok)
 		{
 			failed++;
