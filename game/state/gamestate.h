@@ -232,6 +232,8 @@ class GameState : public std::enable_shared_from_this<GameState>
 	void fillOrgStartingProperty();
 	// Fills out initial player property
 	void fillPlayerStartingProperty();
+	// Seeds the first infested building, as the original's new game does
+	void seedFirstAliens();
 
 	void invasion();
 
