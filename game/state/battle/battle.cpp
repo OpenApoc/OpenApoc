@@ -2685,11 +2685,18 @@ void Battle::finishBattle(GameState &state)
 		}
 	}
 
-	// If mission == Alien extermination, remove the red alien spotted circle
-	if (state.current_battle->mission_type == Battle::MissionType::AlienExtermination)
+	// After a battle at a building in the human city, won or lost, every alien still counted in
+	// the building moves to one neighbouring building, and its detection state is cleared
+	// (doc/first-infestation-spec.md section 11)
+	if (state.current_battle->mission_location_building &&
+	    state.current_battle->mission_type != Battle::MissionType::BaseDefense &&
+	    state.current_battle->mission_type != Battle::MissionType::UfoRecovery &&
+	    state.current_battle->mission_location_building->owner != aliens)
 	{
 		StateRef<Building> location = state.current_battle->mission_location_building;
 		location->detected = false;
+		location->ticksDetectionTimeOut = 0;
+		location->moveAllAliensAway(state);
 	}
 
 	// If player won and didn't retreat, player secures the area
@@ -2768,32 +2775,8 @@ void Battle::finishBattle(GameState &state)
 		{
 			e->die(state, false);
 		}
-		// If UFO - aliens retreat,
-		if (state.current_battle->mission_type == Battle::MissionType::UfoRecovery)
-		{
-			for (auto &a : liveAliens)
-			{
-				retreatedAliens.push_back(a);
-			}
-		}
-		// If non-alien building - aliens get back in
-		// If alien building - all aliens vanish
-		else
-		{
-			StateRef<Building> location = state.current_battle->mission_location_building;
-			if (location->owner != aliens)
-			{
-				for (auto &a : liveAliens)
-				{
-					location->current_crew[a->agent->type] += 1;
-				}
-			}
-			else
-			{
-				liveAliens.clear();
-				retreatedAliens.clear();
-			}
-		}
+		// Surviving aliens are not put back anywhere: they vanish
+		// (doc/first-infestation-spec.md section 11)
 	}
 	// Regardless what happened, give player loot (if player retreated - will only get agent loot)
 	for (auto &e : loot)
@@ -2812,48 +2795,6 @@ void Battle::finishBattle(GameState &state)
 		else
 		{
 			state.current_battle->cargoLoot[e->type] += mult;
-		}
-	}
-	// Regardless of what happened, retreated aliens go to a nearby building
-	if (!retreatedAliens.empty())
-	{
-		// FIXME: Should find 15 closest buildings that are intact and within 15 tiles
-		// (center to center) and pick one of them
-		LogWarning("Properly find building to house retreated aliens");
-		Vec2<int> battleLocation;
-		StateRef<City> city;
-		if (state.current_battle->mission_type == Battle::MissionType::UfoRecovery)
-		{
-			StateRef<Vehicle> location = state.current_battle->mission_location_vehicle;
-			city = location->city;
-			battleLocation = {location->position.x, location->position.y};
-		}
-		else
-		{
-			StateRef<Building> location = state.current_battle->mission_location_building;
-			city = location->city;
-			battleLocation = location->bounds.p0;
-		}
-		StateRef<Building> closestBuilding;
-		int closestDistance = INT_MAX;
-		for (auto &b : city->buildings)
-		{
-			int distance = std::abs(b->bounds.p0.x - battleLocation.x) +
-			               std::abs(b->bounds.p0.y - battleLocation.y);
-			if (distance < closestDistance)
-			{
-				closestDistance = distance;
-				closestBuilding = b;
-			}
-		}
-		if (!closestBuilding)
-		{
-			LogError("WTF? No building in city closer than INT_MAX?");
-			return;
-		}
-		for (auto &a : retreatedAliens)
-		{
-			closestBuilding->current_crew[a->agent->type] += 1;
 		}
 	}
 	// Remove dead player agents and all enemy agents from the game and from vehicles

@@ -898,6 +898,24 @@ StateRef<Building> Building::pickAlienMovementTarget(GameState &state) const
 	return candidates[randBoundsInclusive(state.rng, 0, (int)candidates.size() - 1)];
 }
 
+void Building::moveAllAliensAway(GameState &state)
+{
+	if (!hasAliens())
+	{
+		return;
+	}
+	auto target = pickAlienMovementTarget(state);
+	if (!target)
+	{
+		return;
+	}
+	for (auto &c : current_crew)
+	{
+		target->current_crew[c.first] += c.second;
+	}
+	current_crew.clear();
+}
+
 void Building::alienMovement(GameState &state)
 {
 	// doc/first-infestation-spec.md section 6

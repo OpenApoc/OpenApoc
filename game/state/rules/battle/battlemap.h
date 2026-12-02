@@ -13,6 +13,7 @@ namespace OpenApoc
 {
 
 class Building;
+class AgentType;
 class Agent;
 class Organisation;
 class Vehicle;
@@ -66,6 +67,12 @@ class BattleMap : public StateObject<BattleMap>
 	std::vector<StateRef<BattleMapPartType>> exit_grounds;
 
 	StateRefMap<BattleMapSector> sectors;
+
+	// Aliens joining a battle from a crew, or from a building's aliens if a building is given
+	// (which then loses them); unitsAlready counts the units already in the battle
+	static std::list<StateRef<AgentType>>
+	pickBattleAliens(GameState &state, const std::map<StateRef<AgentType>, int> &aliens,
+	                 StateRef<Building> building, int unitsAlready, float multiplier);
 
   private:
 	static sp<Battle> createBattle(GameState &state, StateRef<Organisation> opponent,

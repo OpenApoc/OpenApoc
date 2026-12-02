@@ -107,6 +107,8 @@ class Building : public StateObject<Building>, public std::enable_shared_from_th
 	void alienMovement(GameState &state);
 	// Where this building's aliens would move to; none if there is no candidate
 	StateRef<Building> pickAlienMovementTarget(GameState &state) const;
+	// After a battle here: all aliens left move to one movement target, if there is one
+	void moveAllAliensAway(GameState &state);
 	void initBuilding(GameState &state);
 	unsigned countActiveTiles() const;
 	// At least 10% of the building's original parts still stand. The original game requires this

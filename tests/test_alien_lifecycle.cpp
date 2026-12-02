@@ -11,6 +11,7 @@
 #include "game/state/city/vehiclemission.h"
 #include "game/state/gamestate.h"
 #include "game/state/rules/agenttype.h"
+#include "game/state/rules/battle/battlemap.h"
 #include "game/state/rules/city/vehicletype.h"
 #include "game/state/shared/organisation.h"
 #include <iostream>
@@ -518,6 +519,83 @@ static bool test_movement_target(sp<GameState> state)
 	return ok;
 }
 
+// Spec section 7: micronoids join as brainsuckers, species join in order while there are fewer
+// than 36 aliens and 60 units, and only those who joined leave the building.
+static bool test_battle_spawn(sp<GameState> state)
+{
+	auto b = buildingWithoutBase(state);
+	auto fill = [&]()
+	{
+		b->current_crew.clear();
+		b->current_crew[{state.get(), "AGENTTYPE_SPITTER"}] = 30;
+		b->current_crew[{state.get(), "AGENTTYPE_ANTHROPOD"}] = 10;
+		b->current_crew[{state.get(), "AGENTTYPE_MICRONOID_AGGREGATE"}] = 5;
+	};
+	auto check = [&](int unitsAlready, int suckers, int anthropods, int spitters, int spittersLeft)
+	{
+		fill();
+		auto picked = BattleMap::pickBattleAliens(*state, {}, b, unitsAlready, 1.0f);
+		std::map<UString, int> got;
+		for (auto &p : picked)
+		{
+			got[p.id]++;
+		}
+		const bool ok = got["AGENTTYPE_BRAINSUCKER"] == suckers &&
+		                got["AGENTTYPE_ANTHROPOD"] == anthropods &&
+		                got["AGENTTYPE_SPITTER"] == spitters && got.size() == 3 &&
+		                crewOf(state, b, "AGENTTYPE_SPITTER") == spittersLeft &&
+		                crewOf(state, b, "AGENTTYPE_ANTHROPOD") == 0 &&
+		                crewOf(state, b, "AGENTTYPE_BRAINSUCKER") == 0 &&
+		                crewOf(state, b, "AGENTTYPE_MICRONOID_AGGREGATE") == 0;
+		if (!ok)
+		{
+			LogError("With {0} units already: {1} brainsuckers, {2} anthropods, {3} spitters "
+			         "joined, {4} spitters left",
+			         unitsAlready, got["AGENTTYPE_BRAINSUCKER"], got["AGENTTYPE_ANTHROPOD"],
+			         got["AGENTTYPE_SPITTER"], crewOf(state, b, "AGENTTYPE_SPITTER"));
+		}
+		return ok;
+	};
+	// 36 aliens: 5 + 10 + 21, leaving 9 spitters; 60 units with 30 already: 5 + 10 + 15
+	const bool ok = check(4, 5, 10, 21, 9) && check(30, 5, 10, 15, 15);
+	b->current_crew.clear();
+	return ok;
+}
+
+// Spec section 11: after a battle every alien left in the building moves to one neighbour.
+static bool test_battle_aftermath(sp<GameState> state)
+{
+	StateRef<City> city{state.get(), UString("CITYMAP_HUMAN")};
+	for (auto &b : city->buildings)
+	{
+		if (b->base || !b->pickAlienMovementTarget(*state))
+		{
+			continue;
+		}
+		clearCityAliens(state);
+		b->current_crew[{state.get(), "AGENTTYPE_SPITTER"}] = 9;
+		b->current_crew[{state.get(), "AGENTTYPE_MULTIWORM_EGG"}] = 2;
+		b->moveAllAliensAway(*state);
+		int buildingsWithAliens = 0;
+		for (auto &o : city->buildings)
+		{
+			if (o->hasAliens())
+			{
+				buildingsWithAliens++;
+			}
+		}
+		const bool ok = !b->hasAliens() && countCityAliens(state) == 11 && buildingsWithAliens == 1;
+		clearCityAliens(state);
+		if (!ok)
+		{
+			LogError("Aliens left in {0} did not all move to one other building", b.id);
+		}
+		return ok;
+	}
+	LogError("No building with a movement target");
+	return false;
+}
+
 int main(int argc, char **argv)
 {
 	config().addPositionalArgument("common", "Common gamestate to load");
@@ -565,6 +643,8 @@ int main(int argc, char **argv)
 	    {"queenspawn eggs", test_queenspawn_eggs},
 	    {"movement threshold", test_movement_threshold},
 	    {"movement target", test_movement_target},
+	    {"battle spawn", test_battle_spawn},
+	    {"battle aftermath", test_battle_aftermath},
 	};
 	bool ok = true;
 	for (auto &t : tests)

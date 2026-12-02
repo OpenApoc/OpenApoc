@@ -10,6 +10,7 @@
 #include "game/state/city/facility.h"
 #include "game/state/city/vehicle.h"
 #include "game/state/gamestate.h"
+#include "game/state/rules/agenttype.h"
 #include "game/state/rules/battle/battlecommonsamplelist.h"
 #include "game/state/rules/battle/battlemapparttype.h"
 #include "game/state/rules/battle/battlemaptileset.h"
@@ -120,6 +121,65 @@ const UString &StateObject<BattleMap>::getId(const GameState &state, const sp<Ba
 	return emptyString;
 }
 
+std::list<StateRef<AgentType>>
+BattleMap::pickBattleAliens(GameState &state, const std::map<StateRef<AgentType>, int> &aliens,
+                            StateRef<Building> building, int unitsAlready, float multiplier)
+{
+	// Species by species in the original's order, while the battle has fewer than 60 units and
+	// fewer than 36 aliens. Aliens taken from a building leave it; the rest stay
+	// (doc/first-infestation-spec.md section 7).
+	StateRef<AgentType> micronoid{&state, "AGENTTYPE_MICRONOID_AGGREGATE"};
+	StateRef<AgentType> brainsucker{&state, "AGENTTYPE_BRAINSUCKER"};
+	auto crew = aliens;
+	if (building)
+	{
+		// Micronoids are turned into brainsuckers first
+		auto micro = building->current_crew.find(micronoid);
+		if (micro != building->current_crew.end())
+		{
+			const int n = micro->second;
+			building->current_crew.erase(micro);
+			building->current_crew[brainsucker] += n;
+		}
+		crew = building->current_crew;
+	}
+	std::list<StateRef<AgentType>> order;
+	for (auto &id : AgentType::getAlienSpeciesOrder())
+	{
+		order.emplace_back(&state, id);
+	}
+	for (auto &c : crew)
+	{
+		if (std::find(order.begin(), order.end(), c.first) == order.end())
+		{
+			order.push_back(c.first);
+		}
+	}
+	std::list<StateRef<AgentType>> picked;
+	int units = unitsAlready;
+	for (auto &species : order)
+	{
+		auto it = crew.find(species);
+		if (it == crew.end() || it->second <= 0)
+		{
+			continue;
+		}
+		const int n = std::round(it->second * multiplier);
+		for (int i = 0;
+		     i < n && (int)picked.size() < MAX_UNITS_PER_SIDE && units < MAX_UNITS_IN_BATTLE; i++)
+		{
+			picked.push_back(species);
+			units++;
+			if (building)
+			{
+				auto &left = building->current_crew[species];
+				left = std::max(0, left - 1);
+			}
+		}
+	}
+	return picked;
+}
+
 // Create UFO battle
 sp<Battle> BattleMap::createBattle(GameState &state, StateRef<Organisation> opponent,
                                    std::list<StateRef<Agent>> &player_agents,
@@ -166,7 +226,8 @@ sp<Battle> BattleMap::createBattle(GameState &state, StateRef<Organisation> oppo
 	std::list<std::pair<StateRef<Organisation>, StateRef<AgentType>>> otherParticipants;
 	auto missionType = Battle::MissionType::AlienExtermination;
 
-	std::map<StateRef<AgentType>, int> current_crew;
+	// Aliens taken from the building leave it as they are spawned
+	bool aliensFromBuilding = false;
 	StateRef<BattleMap> map;
 
 	const float hostilesMultiplier = config().getFloat("OpenApoc.Cheat.HostilesMultiplier");
@@ -182,9 +243,8 @@ sp<Battle> BattleMap::createBattle(GameState &state, StateRef<Organisation> oppo
 			// Without a given crew, the aliens in our building attack
 			if (!aliens)
 			{
-				aliens = &current_crew;
-				current_crew = building->current_crew;
-				building->current_crew.clear();
+				aliens = &building->current_crew;
+				aliensFromBuilding = true;
 			}
 		}
 		else
@@ -291,9 +351,8 @@ sp<Battle> BattleMap::createBattle(GameState &state, StateRef<Organisation> oppo
 				// Add aliens
 				if (!aliens)
 				{
-					aliens = &current_crew;
-					current_crew = building->current_crew;
-					building->current_crew.clear();
+					aliens = &building->current_crew;
+					aliensFromBuilding = true;
 				}
 
 				// Add building security if hostile to player
@@ -331,9 +390,8 @@ sp<Battle> BattleMap::createBattle(GameState &state, StateRef<Organisation> oppo
 			// Add aliens
 			if (!aliens)
 			{
-				aliens = &current_crew;
-				current_crew = building->current_crew;
-				building->current_crew.clear();
+				aliens = &building->current_crew;
+				aliensFromBuilding = true;
 			}
 
 			// Add building security always
@@ -358,23 +416,12 @@ sp<Battle> BattleMap::createBattle(GameState &state, StateRef<Organisation> oppo
 
 	if (aliens)
 	{
-		int countAliens = 0;
 		auto alienOrg = state.getAliens();
-		for (auto &a : *aliens)
+		for (auto &species :
+		     pickBattleAliens(state, *aliens, aliensFromBuilding ? building : StateRef<Building>(),
+		                      (int)player_agents.size(), hostilesMultiplier))
 		{
-			for (int i = 0; i < std::round(a.second * hostilesMultiplier); i++)
-			{
-				player_agents.push_back(
-				    state.agent_generator.createAgent(state, alienOrg, a.first));
-				if (++countAliens >= MAX_UNITS_PER_SIDE)
-				{
-					break;
-				}
-			}
-			if (countAliens >= MAX_UNITS_PER_SIDE)
-			{
-				break;
-			}
+			player_agents.push_back(state.agent_generator.createAgent(state, alienOrg, species));
 		}
 	}
 
