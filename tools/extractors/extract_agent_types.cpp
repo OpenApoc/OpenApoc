@@ -488,7 +488,7 @@ void InitialGameStateExtractor::extractAgentTypes(GameState &state) const
 				bodyTypeName = "MICRONOID";
 				infiltrationID = 12;
 				a->growthChance = 0;
-				a->detectionWeight = 1;
+				a->detectionWeight = 0;
 				a->movementPercent = 30;
 				break;
 			// Special case: Multiworm, can only crawl

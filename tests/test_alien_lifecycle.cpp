@@ -250,6 +250,134 @@ static bool test_base_attackers(sp<GameState> state)
 	                                         {"AGENTTYPE_SPITTER", 2}});
 }
 
+// A building whose detection value is not halved
+static StateRef<Building> plainDetectionBuilding(sp<GameState> state)
+{
+	StateRef<City> city{state.get(), UString("CITYMAP_HUMAN")};
+	for (auto &b : city->buildings)
+	{
+		if (!b->base && b->function->detectionWeight >= 50 && !b->owner->takenOver &&
+		    b->owner->getRelationTo(state->getAliens()) < 75.0f &&
+		    b->owner->getRelationTo(state->getPlayer()) > -50.0f)
+		{
+			return b;
+		}
+	}
+	return {};
+}
+
+static void putScoutLoad(sp<GameState> state, StateRef<Building> b)
+{
+	b->current_crew.clear();
+	b->current_crew[{state.get(), "AGENTTYPE_MULTIWORM_EGG"}] = 3;
+	b->current_crew[{state.get(), "AGENTTYPE_BRAINSUCKER"}] = 2;
+	b->current_crew[{state.get(), "AGENTTYPE_MULTIWORM"}] = 2;
+	b->current_crew[{state.get(), "AGENTTYPE_ANTHROPOD"}] = 1;
+	b->current_crew[{state.get(), "AGENTTYPE_SPITTER"}] = 5;
+}
+
+// Spec section 9, worked example: one Scout load gives V = 29 x (function weight - 2 x
+// difficulty) / 100,
+// times 100 before 16:00 on the first day.
+static bool test_detection_value(sp<GameState> state)
+{
+	auto b = plainDetectionBuilding(state);
+	if (!b)
+	{
+		StateRef<City> city{state.get(), UString("CITYMAP_HUMAN")};
+		for (auto &c : city->buildings)
+		{
+			LogError("{0}: weight {1} aliens {2} player {3} taken {4}", c.id,
+			         c->function->detectionWeight, c->owner->getRelationTo(state->getAliens()),
+			         c->owner->getRelationTo(state->getPlayer()), c->owner->takenOver);
+		}
+		LogError("No suitable building");
+		return false;
+	}
+	const auto start = state->gameTime;
+	putScoutLoad(state, b);
+	const int weight = b->function->detectionWeight - 2 * state->difficulty;
+	bool ok = true;
+	if (state->gameTime.getDay() != 1 || state->gameTime.getHours() >= 16)
+	{
+		LogError("Expected the test to start on day 1 before 16:00");
+		ok = false;
+	}
+	else if (b->getDetectionValue(*state) != 2900 * weight / 100)
+	{
+		LogError("Day-one value {0}, expected {1}", b->getDetectionValue(*state),
+		         2900 * weight / 100);
+		ok = false;
+	}
+	state->gameTime = GameTime(start.getTicks() + 2 * TICKS_PER_DAY);
+	if (b->getDetectionValue(*state) != 29 * weight / 100)
+	{
+		LogError("Value {0}, expected {1}", b->getDetectionValue(*state), 29 * weight / 100);
+		ok = false;
+	}
+	b->current_crew.clear();
+	state->gameTime = start;
+	return ok;
+}
+
+// Spec section 9: no forced detection. A lone egg (V = 1) can never be detected.
+static bool test_no_forced_detection(sp<GameState> state)
+{
+	auto b = plainDetectionBuilding(state);
+	const auto start = state->gameTime;
+	state->gameTime = GameTime(start.getTicks() + 2 * TICKS_PER_DAY);
+	b->current_crew.clear();
+	b->current_crew[{state.get(), "AGENTTYPE_MULTIWORM_EGG"}] = 1;
+	bool ok = true;
+	for (int i = 0; i < 2000; i++)
+	{
+		if (b->detect(*state))
+		{
+			LogError("A lone egg was detected");
+			ok = false;
+			break;
+		}
+	}
+	b->current_crew.clear();
+	b->ticksDetectionTimeOut = 0;
+	b->detected = false;
+	state->gameTime = start;
+	return ok;
+}
+
+// Spec section 9: 5 buildings per run, in turn, stopping after a detection.
+static bool test_detection_schedule(sp<GameState> state)
+{
+	StateRef<City> city{state.get(), UString("CITYMAP_HUMAN")};
+	const auto previousCity = state->current_city;
+	state->current_city = city;
+	clearCityAliens(state);
+	bool ok = true;
+	state->detectionCursor = 0;
+	state->updateAlienDetection();
+	if (state->detectionCursor != 5)
+	{
+		LogError("Cursor at {0} after a run with no aliens, expected 5", state->detectionCursor);
+		ok = false;
+	}
+	// The next building is sure to be detected (day-one boost, many megaspawn)
+	auto b = city->buildings[5];
+	b->current_crew[{state.get(), "AGENTTYPE_MEGASPAWN"}] = 50;
+	b->ticksDetectionTimeOut = 0;
+	state->updateAlienDetection();
+	if (state->detectionCursor != 6 || b->ticksDetectionTimeOut == 0 || !b->detected)
+	{
+		LogError("Detection did not stop at the detected building (cursor {0})",
+		         state->detectionCursor);
+		ok = false;
+	}
+	b->current_crew.clear();
+	b->ticksDetectionTimeOut = 0;
+	b->detected = false;
+	state->current_city = previousCity;
+	return ok;
+}
+
 int main(int argc, char **argv)
 {
 	config().addPositionalArgument("common", "Common gamestate to load");
@@ -289,6 +417,9 @@ int main(int argc, char **argv)
 	    {"infiltration target", test_infiltration_target},
 	    {"scout deposit", test_scout_deposit},
 	    {"base attackers", test_base_attackers},
+	    {"detection value", test_detection_value},
+	    {"no forced detection", test_no_forced_detection},
+	    {"detection schedule", test_detection_schedule},
 	};
 	bool ok = true;
 	for (auto &t : tests)

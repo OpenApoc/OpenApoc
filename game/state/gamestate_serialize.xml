@@ -74,6 +74,7 @@
     <member>fundingTerminated</member>
     <member>firstDetection</member>
     <member>nextInvasion</member>
+    <member>detectionCursor</member>
   </object>
   <object external="true">
     <name>BattleMapTileset</name>

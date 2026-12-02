@@ -9,6 +9,7 @@
 #include "game/state/city/vehiclemission.h"
 #include "game/state/gameevent.h"
 #include "game/state/gamestate.h"
+#include "game/state/rules/agenttype.h"
 #include "game/state/rules/city/scenerytiletype.h"
 #include "game/state/shared/organisation.h"
 
@@ -139,28 +140,11 @@ bool Building::isAtLeastTenPercentIntact() const
 	return countActiveTiles() * 10 >= initialPartCount;
 }
 
-void Building::updateDetection(GameState &state, unsigned int ticks)
+void Building::countDownDetectionTimeOut(unsigned int ticks)
 {
-	if (ticksDetectionTimeOut > 0)
-	{
-		if (ticksDetectionTimeOut < ticks)
-		{
-			ticksDetectionTimeOut = 0;
-		}
-		else
-		{
-			ticksDetectionTimeOut -= ticks;
-		}
-		return;
-	}
-	detected = false;
-	ticksDetectionAttemptAccumulated += ticks;
-	while (ticksDetectionAttemptAccumulated >= TICKS_PER_DETECTION_ATTEMPT[state.difficulty])
-	{
-		ticksDetectionAttemptAccumulated -= TICKS_PER_DETECTION_ATTEMPT[state.difficulty];
-		detect(state, state.firstDetection || owner == state.getPlayer());
-	}
+	ticksDetectionTimeOut = ticksDetectionTimeOut > ticks ? ticksDetectionTimeOut - ticks : 0;
 }
+
 void Building::updateCargo(GameState &state)
 {
 	StateRef<Building> thisRef = {&state, getId(state, shared_from_this())};
@@ -750,89 +734,67 @@ void Building::updateCargo(GameState &state)
 	}
 }
 
-void Building::detect(GameState &state, bool forced)
+int Building::getDetectionValue(GameState &state) const
 {
-	if (ticksDetectionTimeOut > 0)
+	int value = 0;
+	for (auto &c : current_crew)
 	{
-		return;
+		value += c.second * c.first->detectionWeight;
 	}
-	if (!forced)
+	// Day-one boost: before 16:00 on the first day
+	if (state.gameTime.getDay() == 1 && state.gameTime.getHours() < 16)
 	{
-		bool alien_spotted = false;
-		int detectionValue = 0;
-		for (auto &pair : current_crew)
-		{
-			if (pair.second == 0)
-			{
-				continue;
-			}
-			if (randBoundsExclusive(state.rng, 0, 100) < 100 / (pair.second + 1))
-			{
-				alien_spotted = true;
-			}
-			detectionValue += pair.first->detectionWeight * pair.second;
-		}
-		if (!alien_spotted)
-		{
-			return;
-		}
-		detectionValue *= function->detectionWeight - 2 * state.difficulty;
-		detectionValue /= 100;
-		if (owner->isRelatedTo(state.getAliens()) == Organisation::Relation::Allied)
-		{
-			detectionValue /= 2;
-		}
-		if (owner->isRelatedTo(state.getPlayer()) == Organisation::Relation::Hostile)
-		{
-			detectionValue /= 2;
-		}
-		if (owner->takenOver)
-		{
-			detectionValue /= 2;
-		}
-		if (randBoundsExclusive(state.rng, 0, 100) >= detectionValue - 10)
-		{
-			return;
-		}
+		value *= 100;
 	}
-	else
+	value = value * (function->detectionWeight - 2 * state.difficulty) / 100;
+	// Halved once for an owner allied with the aliens, or else hostile to X-COM
+	if (owner->getRelationTo(state.getAliens()) >= 75.0f)
 	{
-		bool alien_spotted = false;
-		for (auto &pair : current_crew)
-		{
-			if (pair.second == 0)
-			{
-				continue;
-			}
-			alien_spotted = true;
-			break;
-		}
-		if (!alien_spotted)
-		{
-			return;
-		}
+		value /= 2;
 	}
-	state.firstDetection = false;
-	ticksDetectionTimeOut = TICKS_DETECTION_TIMEOUT;
-	if (base)
+	else if (owner->getRelationTo(state.getPlayer()) <= -50.0f)
 	{
-		if (!base->building->occupied())
-		{
-			base->die(state, false);
-		}
-		else
-		{
-			fw().pushEvent(
-			    new GameDefenseEvent(GameEventType::DefendTheBase, base, state.getAliens()));
-		}
+		value /= 2;
 	}
-	else
+	if (owner->takenOver)
 	{
-		detected = true;
+		value /= 2;
+	}
+	return value;
+}
 
-		fw().pushEvent(new GameBuildingEvent(GameEventType::AlienSpotted,
-		                                     {&state, Building::getId(state, shared_from_this())}));
+bool Building::detect(GameState &state)
+{
+	// The species reported: the k-th species present takes over the pick if random(100) < 100 / k
+	StateRef<AgentType> reported;
+	int present = 0;
+	for (auto &id : AgentType::getAlienSpeciesOrder())
+	{
+		StateRef<AgentType> species{&state, id};
+		auto it = current_crew.find(species);
+		if (it == current_crew.end() || it->second <= 0)
+		{
+			continue;
+		}
+		present++;
+		if (randBoundsInclusive(state.rng, 0, 100) < 100 / present)
+		{
+			reported = species;
+		}
 	}
+	if (!reported)
+	{
+		return false;
+	}
+	if (randBoundsInclusive(state.rng, 0, 100) >= getDetectionValue(state) - 10)
+	{
+		return false;
+	}
+	ticksDetectionTimeOut = TICKS_DETECTION_TIMEOUT;
+	detected = true;
+	fw().pushEvent(new GameBuildingEvent(GameEventType::AlienSpotted,
+	                                     {&state, Building::getId(state, shared_from_this())}));
+	return true;
 }
 
 void Building::alienGrowth(GameState &state)

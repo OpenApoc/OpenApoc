@@ -614,15 +614,6 @@ void GameState::startGame()
 		}
 	}
 
-	// Setup buildings
-	for (auto &pair : this->cities)
-	{
-		for (auto &b : pair.second->buildings)
-		{
-			b->ticksDetectionAttemptAccumulated =
-			    randBoundsExclusive(rng, (unsigned)0, TICKS_PER_DETECTION_ATTEMPT[difficulty]);
-		}
-	}
 	// Setup scenery
 	for (auto &pair : this->cities)
 	{
@@ -645,7 +636,6 @@ void GameState::startGame()
 	updateEndOfWeek(true);
 
 	newGame = true;
-	firstDetection = true;
 	nextInvasion = gameTime.getTicks() + 10 * TICKS_PER_HOUR +
 	               randBoundsInclusive(rng, 0, (int)(2 * TICKS_PER_HOUR));
 }
@@ -1288,12 +1278,35 @@ void GameState::updateEndOfFiveMinutes()
 		}
 	}
 
-	// Detection calculation stops when detection happens
-	for (auto &b : current_city->buildings)
+	updateAlienDetection();
+}
+
+void GameState::updateAlienDetection()
+{
+	// The original game's detection (doc/first-infestation-spec.md section 9): only in the human
+	// city, the next buildings in turn, stopping after a detection
+	StateRef<City> humanCity{this, "CITYMAP_HUMAN"};
+	if (current_city != humanCity || humanCity->buildings.empty())
 	{
-		bool detected = b->ticksDetectionTimeOut > 0;
-		b->updateDetection(*this, TICKS_PER_MINUTE * 5);
-		if (b->ticksDetectionTimeOut > 0 && !detected)
+		return;
+	}
+	for (auto &b : humanCity->buildings)
+	{
+		b->countDownDetectionTimeOut(TICKS_PER_MINUTE * 5);
+	}
+	auto &buildings = humanCity->buildings;
+	for (int i = 0; i < BUILDINGS_PER_DETECTION_RUN; i++)
+	{
+		if (detectionCursor >= buildings.size())
+		{
+			detectionCursor = 0;
+		}
+		auto &b = buildings[detectionCursor++];
+		if (b->ticksDetectionTimeOut > 0)
+		{
+			continue;
+		}
+		if (b->detect(*this))
 		{
 			break;
 		}
