@@ -1,8 +1,10 @@
 // Connects campaign loading, site choice and the detached starting base editor.
 #include "game/ui/general/startingbasescreen.h"
 #include "forms/form.h"
+#include "forms/graphicbutton.h"
 #include "forms/label.h"
 #include "forms/listbox.h"
+#include "forms/scrollbar.h"
 #include "forms/textbutton.h"
 #include "forms/ui.h"
 #include "framework/event.h"
@@ -264,6 +266,16 @@ class StartingBaseEditor : public StartingBaseScreen
 		refresh();
 	}
 
+	void begin() override
+	{
+		StartingBaseScreen::begin();
+		LogAssert(roomList->scroller);
+		const bool needsScroll =
+		    roomList->scroller->getMaximum() > roomList->scroller->getMinimum();
+		form->findControl("ROOMS_SCROLL_UP")->setVisible(needsScroll);
+		form->findControl("ROOMS_SCROLL_DOWN")->setVisible(needsScroll);
+	}
+
 	void eventOccurred(Event *e) override
 	{
 		if (leaving)
@@ -376,6 +388,8 @@ class StartingBaseLocationScreen : public StartingBaseScreen
   private:
 	sp<GameState> state;
 	sp<ListBox> buildings;
+	sp<GraphicButton> scrollUp;
+	sp<GraphicButton> scrollDown;
 	bool customLayout;
 	StartingBaseSite randomSite;
 
@@ -384,6 +398,9 @@ class StartingBaseLocationScreen : public StartingBaseScreen
 	    : StartingBaseScreen("startingbaselocation"), state(state), customLayout(customLayout)
 	{
 		buildings = form->findControlTyped<ListBox>("BUILDINGS");
+		scrollUp = form->findControlTyped<GraphicButton>("BUILDINGS_SCROLL_UP");
+		scrollDown = form->findControlTyped<GraphicButton>("BUILDINGS_SCROLL_DOWN");
+		LogAssert(buildings && buildings->scroller && scrollUp && scrollDown);
 		addRow(*buildings, "", tr("Random"));
 		std::vector<std::pair<UString, UString>> sites;
 		for (const auto &site : state->getStartingBaseBuildings())
@@ -397,6 +414,15 @@ class StartingBaseLocationScreen : public StartingBaseScreen
 		}
 		form->findControlTyped<Label>("STATUS")->setVisible(sites.empty());
 		form->findControlTyped<TextButton>("CONTINUE")->Enabled = !sites.empty();
+	}
+
+	void begin() override
+	{
+		StartingBaseScreen::begin();
+		const bool needsScroll =
+		    buildings->scroller->getMaximum() > buildings->scroller->getMinimum();
+		scrollUp->setVisible(needsScroll);
+		scrollDown->setVisible(needsScroll);
 	}
 
 	void eventOccurred(Event *e) override
