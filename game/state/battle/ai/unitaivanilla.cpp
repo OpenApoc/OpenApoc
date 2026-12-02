@@ -796,8 +796,11 @@ AIDecision UnitAIVanilla::thinkInternal(GameState &state, BattleUnit &u)
 		return lastDecision;
 	}
 
-	auto result = state.current_battle->visibleEnemies[u.owner].empty() ? thinkGreen(state, u)
-	                                                                    : thinkRed(state, u);
+	// Movement and settings come from the original's AI (BattleAIOriginal); only attacks are
+	// decided here until the original's attack layer is implemented (battle-ai-spec 8)
+	auto result = state.current_battle->visibleEnemies[u.owner].empty()
+	                  ? NULLTUPLE3
+	                  : getAttackDecision(state, u);
 	auto decision = std::get<0>(result);
 	lastDecision = decision;
 	clearFlags(state, u);
