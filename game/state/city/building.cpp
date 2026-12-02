@@ -799,16 +799,20 @@ bool Building::detect(GameState &state)
 
 void Building::alienGrowth(GameState &state)
 {
-	// Aliens try to move
-	alienMovement(state);
-	// Calculate changes to building's crew
-	std::map<StateRef<AgentType>, int> change_crew;
-	for (auto &pair : current_crew)
+	// Species by species in the original's order, changing the counts in place, so aliens grown
+	// earlier in the pass can grow again later in it (doc/first-infestation-spec.md section 5)
+	for (auto &id : AgentType::getAlienSpeciesOrder())
 	{
-		int growth = 0;
-		for (int i = 0; i < pair.second; i++)
+		StateRef<AgentType> species{&state, id};
+		auto it = current_crew.find(species);
+		if (it == current_crew.end() || it->second <= 0)
 		{
-			if (randBoundsInclusive(state.rng, 0, 100) < pair.first->growthChance)
+			continue;
+		}
+		int growth = 0;
+		for (int i = 0; i < it->second; i++)
+		{
+			if (randBoundsInclusive(state.rng, 0, 100) < species->growthChance)
 			{
 				growth++;
 			}
@@ -817,23 +821,31 @@ void Building::alienGrowth(GameState &state)
 		{
 			continue;
 		}
-		// Growing aliens die
-		change_crew[pair.first] -= growth;
-		// And are replaced with a random one from available options
-		// (or simply die if they don't have any)
-		int rand = randBoundsExclusive(state.rng, 0, 100);
-		for (auto &g : pair.first->growthOptions)
+		// Growing aliens are replaced by what they grow into, or simply leave
+		it->second -= growth;
+		const auto &options = species->growthOptions;
+		if (!options.empty())
 		{
-			if (rand < g.first)
+			// One roll for the whole group; the last option takes whatever is left
+			auto result = options.back().second;
+			if (options.size() > 1)
 			{
-				change_crew[g.second.first] += g.second.second * growth;
-				break;
+				const int roll = randBoundsInclusive(state.rng, 0, 100);
+				for (auto &g : options)
+				{
+					if (roll < g.first)
+					{
+						result = g.second;
+						break;
+					}
+				}
 			}
+			current_crew[result.first] += result.second * growth;
 		}
-		// Additionally, suckers apply infiltration here
-		if (pair.first->growthInfiltration > 0)
+		// Brainsuckers infiltrate the owner
+		if (species->growthInfiltration > 0)
 		{
-			owner->infiltrationValue += growth * pair.first->growthInfiltration *
+			owner->infiltrationValue += growth * species->growthInfiltration *
 			                            function->infiltrationSpeed * owner->infiltrationSpeed;
 			if (owner->infiltrationValue > 200)
 			{
@@ -841,10 +853,11 @@ void Building::alienGrowth(GameState &state)
 			}
 		}
 	}
-	// Apply changes
-	for (auto &pair : change_crew)
+	// Each queenspawn lays an egg after the pass
+	auto queens = current_crew.find({&state, "AGENTTYPE_QUEENSPAWN"});
+	if (queens != current_crew.end() && queens->second > 0)
 	{
-		current_crew[pair.first] += pair.second;
+		current_crew[{&state, "AGENTTYPE_MULTIWORM_EGG"}] += queens->second;
 	}
 	// Disable detection if no aliens are there
 	detected = detected && hasAliens();

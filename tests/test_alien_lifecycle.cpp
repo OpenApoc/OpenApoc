@@ -17,6 +17,8 @@
 
 using namespace OpenApoc;
 
+static int crewOf(sp<GameState> state, StateRef<Building> b, const char *id);
+
 // Spec section 1: a new game seeds one building whose owner is not hostile to X-COM with
 // 1..d/2+2 brainsuckers and 1..d/2+3 anthropods, and nothing else.
 static bool test_first_aliens_seed(sp<GameState> state)
@@ -28,11 +30,6 @@ static bool test_first_aliens_seed(sp<GameState> state)
 		{
 			b->current_crew.clear();
 		}
-	};
-	auto crewOf = [&](StateRef<Building> b, const char *id)
-	{
-		auto it = b->current_crew.find({state.get(), id});
-		return it == b->current_crew.end() ? 0 : it->second;
 	};
 	const int oldDifficulty = state->difficulty;
 	bool ok = true;
@@ -52,8 +49,8 @@ static bool test_first_aliens_seed(sp<GameState> state)
 					continue;
 				}
 				infested++;
-				const int suckers = crewOf(b, "AGENTTYPE_BRAINSUCKER");
-				const int anthropods = crewOf(b, "AGENTTYPE_ANTHROPOD");
+				const int suckers = crewOf(state, b, "AGENTTYPE_BRAINSUCKER");
+				const int anthropods = crewOf(state, b, "AGENTTYPE_ANTHROPOD");
 				int others = 0;
 				for (auto &c : b->current_crew)
 				{
@@ -378,6 +375,69 @@ static bool test_detection_schedule(sp<GameState> state)
 	return ok;
 }
 
+static int crewOf(sp<GameState> state, StateRef<Building> b, const char *id)
+{
+	auto it = b->current_crew.find({state.get(), id});
+	return it == b->current_crew.end() ? 0 : it->second;
+}
+
+// Spec section 5: growth changes counts in place, species by species, so a multiworm hatched
+// from an egg can grow into hyperworms in the same hour.
+static bool test_growth_in_place(sp<GameState> state)
+{
+	auto b = buildingWithoutBase(state);
+	bool sawHyperworms = false;
+	for (int i = 0; i < 20 && !sawHyperworms; i++)
+	{
+		b->current_crew.clear();
+		b->current_crew[{state.get(), "AGENTTYPE_MULTIWORM_EGG"}] = 100;
+		b->alienGrowth(*state);
+		sawHyperworms = crewOf(state, b, "AGENTTYPE_HYPERWORM") > 0;
+	}
+	b->current_crew.clear();
+	if (!sawHyperworms)
+	{
+		LogError("Eggs never became hyperworms within one hour");
+	}
+	return sawHyperworms;
+}
+
+// Spec section 5: micronoids become brainsuckers (which do not grow again that hour).
+static bool test_micronoid_growth(sp<GameState> state)
+{
+	auto b = buildingWithoutBase(state);
+	b->current_crew.clear();
+	b->current_crew[{state.get(), "AGENTTYPE_MICRONOID_AGGREGATE"}] = 100;
+	b->alienGrowth(*state);
+	const int micro = crewOf(state, b, "AGENTTYPE_MICRONOID_AGGREGATE");
+	const int suckers = crewOf(state, b, "AGENTTYPE_BRAINSUCKER");
+	b->current_crew.clear();
+	if (suckers == 0 || micro + suckers != 100)
+	{
+		LogError("100 micronoids became {0} micronoids and {1} brainsuckers", micro, suckers);
+		return false;
+	}
+	return true;
+}
+
+// Spec section 5: each queenspawn lays one egg after the pass.
+static bool test_queenspawn_eggs(sp<GameState> state)
+{
+	auto b = buildingWithoutBase(state);
+	b->current_crew.clear();
+	b->current_crew[{state.get(), "AGENTTYPE_QUEENSPAWN"}] = 3;
+	b->alienGrowth(*state);
+	const int eggs = crewOf(state, b, "AGENTTYPE_MULTIWORM_EGG");
+	const int queens = crewOf(state, b, "AGENTTYPE_QUEENSPAWN");
+	b->current_crew.clear();
+	if (eggs != 3 || queens != 3)
+	{
+		LogError("3 queenspawn left {0} queenspawn and {1} eggs", queens, eggs);
+		return false;
+	}
+	return true;
+}
+
 int main(int argc, char **argv)
 {
 	config().addPositionalArgument("common", "Common gamestate to load");
@@ -420,6 +480,9 @@ int main(int argc, char **argv)
 	    {"detection value", test_detection_value},
 	    {"no forced detection", test_no_forced_detection},
 	    {"detection schedule", test_detection_schedule},
+	    {"growth in place", test_growth_in_place},
+	    {"micronoid growth", test_micronoid_growth},
+	    {"queenspawn eggs", test_queenspawn_eggs},
 	};
 	bool ok = true;
 	for (auto &t : tests)
