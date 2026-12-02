@@ -596,6 +596,61 @@ static bool test_battle_aftermath(sp<GameState> state)
 	return false;
 }
 
+// Spec section 8: random(100) < infiltration - 100, so never at 100 and nearly always at 200.
+// Changes relations, so it runs last.
+static bool test_takeover_chance(sp<GameState> state)
+{
+	StateRef<Organisation> org{state.get(), UString("ORG_EXTROPIANS")};
+	auto attempts = [&](int infiltration)
+	{
+		int taken = 0;
+		for (int i = 0; i < 500; i++)
+		{
+			org->takenOver = false;
+			org->infiltrationValue = infiltration;
+			org->takeOver(*state);
+			taken += org->takenOver ? 1 : 0;
+		}
+		org->takenOver = false;
+		org->infiltrationValue = 0;
+		return taken;
+	};
+	const int at100 = attempts(100);
+	const int at200 = attempts(200);
+	if (at100 != 0 || at200 < 480)
+	{
+		LogError("Taken over {0}/500 times at 100 and {1}/500 at 200", at100, at200);
+		return false;
+	}
+	return true;
+}
+
+// Spec section 8: one slot of the 2..61 cycle per run.
+static bool test_takeover_cycle(sp<GameState> state)
+{
+	const auto previousCity = state->current_city;
+	state->current_city = {state.get(), UString("CITYMAP_HUMAN")};
+	for (auto &o : state->organisations)
+	{
+		o.second->infiltrationValue = 0;
+	}
+	state->takeOverCheckSlot = 2;
+	state->updateTakeOverCheck();
+	bool ok = state->takeOverCheckSlot == 3;
+	for (int i = 0; i < 59; i++)
+	{
+		state->updateTakeOverCheck();
+	}
+	// 60 runs cover slots 2..61 and come back to 2
+	ok = ok && state->takeOverCheckSlot == 2;
+	if (!ok)
+	{
+		LogError("Takeover slot at {0} after 60 runs", state->takeOverCheckSlot);
+	}
+	state->current_city = previousCity;
+	return ok;
+}
+
 int main(int argc, char **argv)
 {
 	config().addPositionalArgument("common", "Common gamestate to load");
@@ -645,6 +700,8 @@ int main(int argc, char **argv)
 	    {"movement target", test_movement_target},
 	    {"battle spawn", test_battle_spawn},
 	    {"battle aftermath", test_battle_aftermath},
+	    {"takeover cycle", test_takeover_cycle},
+	    {"takeover chance", test_takeover_chance},
 	};
 	bool ok = true;
 	for (auto &t : tests)

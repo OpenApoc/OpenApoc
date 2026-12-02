@@ -75,6 +75,7 @@
     <member>firstDetection</member>
     <member>nextInvasion</member>
     <member>detectionCursor</member>
+    <member>takeOverCheckSlot</member>
   </object>
   <object external="true">
     <name>BattleMapTileset</name>

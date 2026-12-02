@@ -41,7 +41,8 @@ StateRef<Building> Organisation::pickRandomBuilding(GameState &state, StateRef<C
 
 void Organisation::takeOver(GameState &state, bool forced)
 {
-	if (!forced && randBoundsExclusive(state.rng, 0, 200) >= infiltrationValue)
+	// Nothing below 101 infiltration is taken over (doc/first-infestation-spec.md section 8)
+	if (!forced && randBoundsInclusive(state.rng, 0, 100) >= infiltrationValue - 100)
 	{
 		return;
 	}
@@ -642,16 +643,6 @@ float Organisation::updateRelations(StateRef<Organisation> &playerOrg)
 void Organisation::updateDailyInfiltrationHistory()
 {
 	infiltrationHistory.push_front(this->infiltrationValue);
-}
-
-void Organisation::updateTakeOver(GameState &state, unsigned int ticks)
-{
-	ticksTakeOverAttemptAccumulated += ticks;
-	while (ticksTakeOverAttemptAccumulated >= TICKS_PER_TAKEOVER_ATTEMPT)
-	{
-		ticksTakeOverAttemptAccumulated -= TICKS_PER_TAKEOVER_ATTEMPT;
-		takeOver(state);
-	}
 }
 
 void Organisation::updateVehicleAgentPark(GameState &state)

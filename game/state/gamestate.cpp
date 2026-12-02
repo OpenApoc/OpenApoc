@@ -563,8 +563,6 @@ void GameState::startGame()
 	// Setup orgs
 	for (auto &pair : this->organisations)
 	{
-		pair.second->ticksTakeOverAttemptAccumulated =
-		    randBoundsExclusive(rng, (unsigned)0, TICKS_PER_TAKEOVER_ATTEMPT);
 		// Initial relationship randomiser
 		// Not for player or civilians
 		if (pair.first == player.id || pair.first == civilian.id)
@@ -1209,19 +1207,7 @@ void GameState::updateEndOfSecond()
 
 void GameState::updateEndOfFiveMinutes()
 {
-	// TakeOver calculation stops when org is taken over
-	for (auto &o : this->organisations)
-	{
-		if (o.second->takenOver)
-		{
-			continue;
-		}
-		o.second->updateTakeOver(*this, TICKS_PER_MINUTE * 5);
-		if (o.second->takenOver)
-		{
-			break;
-		}
-	}
+	updateTakeOverCheck();
 
 	for (auto &b : current_city->buildings)
 	{
@@ -1279,6 +1265,41 @@ void GameState::updateEndOfFiveMinutes()
 	}
 
 	updateAlienDetection();
+}
+
+void GameState::updateTakeOverCheck()
+{
+	// The original game (doc/first-infestation-spec.md section 8) checks one slot of a 2..61 cycle
+	// every 5 minutes, only in the human city. Slots 2..26 are these organisations, in this order,
+	// so each is checked once every 5 hours.
+	static const std::vector<UString> slotOrganisations = {
+	    "ORG_GOVERNMENT",    "ORG_MEGAPOL",          "ORG_CULT_OF_SIRIUS",  "ORG_MARSEC",
+	    "ORG_SUPERDYNAMICS", "ORG_GENERAL_METRO",    "ORG_CYBERWEB",        "ORG_TRANSTELLAR",
+	    "ORG_SOLMINE",       "ORG_SENSOVISION",      "ORG_LIFETREE",        "ORG_NUTRIVEND",
+	    "ORG_EVONET",        "ORG_SANCTUARY_CLINIC", "ORG_NANOTECH",        "ORG_ENERGEN",
+	    "ORG_SYNTHEMESH",    "ORG_GRAVBALL_LEAGUE",  "ORG_PSYKE",           "ORG_DIABLO",
+	    "ORG_OSIRON",        "ORG_S_E_L_F_",         "ORG_MUTANT_ALLIANCE", "ORG_EXTROPIANS",
+	    "ORG_TECHNOCRATS"};
+	if (current_city != StateRef<City>{this, "CITYMAP_HUMAN"})
+	{
+		return;
+	}
+	if (takeOverCheckSlot < FIRST_TAKEOVER_SLOT || takeOverCheckSlot > LAST_TAKEOVER_SLOT)
+	{
+		takeOverCheckSlot = FIRST_TAKEOVER_SLOT;
+	}
+	const unsigned index = takeOverCheckSlot - FIRST_TAKEOVER_SLOT;
+	takeOverCheckSlot =
+	    takeOverCheckSlot == LAST_TAKEOVER_SLOT ? FIRST_TAKEOVER_SLOT : takeOverCheckSlot + 1;
+	if (index >= slotOrganisations.size())
+	{
+		return;
+	}
+	auto it = organisations.find(slotOrganisations[index]);
+	if (it != organisations.end() && !it->second->takenOver)
+	{
+		it->second->takeOver(*this);
+	}
 }
 
 void GameState::updateAlienDetection()

@@ -16,7 +16,6 @@ namespace OpenApoc
 // We are going to randomize accumulated ticks instead and check every 125 minutes,
 // this would provide the same frequency (and thus the same takeover chance) regardless
 // of how many orgs there are
-static const unsigned TICKS_PER_TAKEOVER_ATTEMPT = TICKS_PER_MINUTE * 125;
 
 // Chance that hirable agent is gone by the end of the day
 static const int CHANGE_HIREE_GONE = 33;
@@ -119,6 +118,7 @@ class Organisation : public StateObject<Organisation>
 	std::list<int> infiltrationHistory;
 	// Modified for all infiltration attempts at this org
 	int infiltrationSpeed = 0;
+	// Unused since takeover checks follow the original game; kept so old saves load
 	unsigned int ticksTakeOverAttemptAccumulated = 0;
 	bool takenOver = false;
 	bool militarized = false;
@@ -151,7 +151,6 @@ class Organisation : public StateObject<Organisation>
 	void updateMissions(GameState &state);
 	void updateHirableAgents(GameState &state);
 	void updateInfiltration(GameState &state);
-	void updateTakeOver(GameState &state, unsigned int ticks);
 	void updateVehicleAgentPark(GameState &state);
 	void updateDailyInfiltrationHistory();
 	float updateRelations(StateRef<Organisation> &playerOrg);
