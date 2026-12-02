@@ -3091,7 +3091,7 @@ StateRef<Building> VehicleMission::pickInfiltrationTarget(GameState &state, cons
 	const int y = static_cast<int>(v.position.y);
 	for (auto &b : v.city->buildings)
 	{
-		const auto centre = (b->bounds.p0 + b->bounds.p1) / 2;
+		const auto centre = b->getOriginalCentre();
 		const int dx = std::abs(centre.x - x);
 		const int dy = std::abs(centre.y - y);
 		if (2 * std::max(dx, dy) + std::min(dx, dy) >= INFILTRATION_TARGET_DISTANCE_LIMIT)

@@ -123,7 +123,7 @@ static bool test_infiltration_target(sp<GameState> state)
 	ufo->position = {50.5f, 70.5f, 9.0f};
 	auto metric = [&](const StateRef<Building> &b)
 	{
-		const auto centre = (b->bounds.p0 + b->bounds.p1) / 2;
+		const auto centre = b->getOriginalCentre();
 		const int dx = std::abs(centre.x - 50);
 		const int dy = std::abs(centre.y - 70);
 		return 2 * std::max(dx, dy) + std::min(dx, dy);
@@ -475,7 +475,7 @@ static bool test_movement_target(sp<GameState> state)
 	int moves = 0;
 	for (auto &b : city->buildings)
 	{
-		const auto centre = (b->bounds.p0 + b->bounds.p1) / 2;
+		const auto centre = b->getOriginalCentre();
 		std::set<UString> picked;
 		for (int i = 0; i < 50; i++)
 		{
@@ -484,7 +484,7 @@ static bool test_movement_target(sp<GameState> state)
 			{
 				break;
 			}
-			const auto other = (t->bounds.p0 + t->bounds.p1) / 2;
+			const auto other = t->getOriginalCentre();
 			if (t == b || std::abs(other.x - centre.x) > 14 || std::abs(other.y - centre.y) > 14 ||
 			    !t->isAtLeastTenPercentIntact())
 			{

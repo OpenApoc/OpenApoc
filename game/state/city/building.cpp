@@ -156,6 +156,13 @@ int Building::currentStructure() const
 	return structure;
 }
 
+Vec2<int> Building::getOriginalCentre() const
+{
+	// bounds.p1 is exclusive
+	return {bounds.p0.x + (bounds.p1.x - 1 - bounds.p0.x) / 2,
+	        bounds.p0.y + (bounds.p1.y - 1 - bounds.p0.y) / 2};
+}
+
 bool Building::isAtLeastTenPercentIntact() const
 {
 	return currentStructure() * 10 >= originalStructure;
@@ -889,14 +896,14 @@ StateRef<Building> Building::pickAlienMovementTarget(GameState &state) const
 	// The first 15 other buildings at least 10% intact whose centres are within 14 tiles on both
 	// axes, one of them at random (doc/first-infestation-spec.md section 6)
 	std::vector<StateRef<Building>> candidates;
-	const auto centre = (bounds.p0 + bounds.p1) / 2;
+	const auto centre = getOriginalCentre();
 	for (auto &b : city->buildings)
 	{
 		if (b == this)
 		{
 			continue;
 		}
-		const auto other = (b->bounds.p0 + b->bounds.p1) / 2;
+		const auto other = b->getOriginalCentre();
 		if (std::abs(other.x - centre.x) > ALIEN_MOVEMENT_RANGE ||
 		    std::abs(other.y - centre.y) > ALIEN_MOVEMENT_RANGE)
 		{

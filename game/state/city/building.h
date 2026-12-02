@@ -116,6 +116,9 @@ class Building : public StateObject<Building>, public std::enable_shared_from_th
 	// Sum of the value of the general (non-road, non-tube) scenery over the building's footprint,
 	// levels 0..9, as the original counts it (doc/first-infestation-spec.md section 4)
 	int currentStructure() const;
+	// The building's centre as the original computes it, x0 + (x1 - x0) / 2 with x1 inclusive
+	// (doc/first-infestation-spec.md section 4)
+	Vec2<int> getOriginalCentre() const;
 	// At least 10% of the building's original structure still stands. The original game requires
 	// this of UFO infiltration and alien movement targets (doc/first-infestation-spec.md 4 and 6).
 	bool isAtLeastTenPercentIntact() const;
