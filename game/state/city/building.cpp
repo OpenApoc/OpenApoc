@@ -134,6 +134,11 @@ unsigned Building::countActiveTiles() const
 	return relevantTiles;
 }
 
+bool Building::isAtLeastTenPercentIntact() const
+{
+	return countActiveTiles() * 10 >= initialPartCount;
+}
+
 void Building::updateDetection(GameState &state, unsigned int ticks)
 {
 	if (ticksDetectionTimeOut > 0)

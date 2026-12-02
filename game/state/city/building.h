@@ -101,6 +101,9 @@ class Building : public StateObject<Building>, public std::enable_shared_from_th
 	void alienMovement(GameState &state);
 	void initBuilding(GameState &state);
 	unsigned countActiveTiles() const;
+	// At least 10% of the building's original parts still stand. The original game requires this
+	// of UFO infiltration and alien movement targets (doc/first-infestation-spec.md 4 and 6).
+	bool isAtLeastTenPercentIntact() const;
 	void updateWorkforce();
 	int calculateIncome() const;
 
@@ -118,6 +121,8 @@ class Building : public StateObject<Building>, public std::enable_shared_from_th
 	Vec3<int> carEntranceLocation = {-1, -1, -1};
 	std::set<Vec3<int>> landingPadLocations;
 	std::set<Vec3<int>> buildingParts;
+	// Number of building parts the building had before any damage
+	unsigned initialPartCount = 0;
 };
 
 }; // namespace OpenApoc

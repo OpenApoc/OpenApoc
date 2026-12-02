@@ -3046,8 +3046,44 @@ Vec3<float> VehicleMission::getRandomMapEdgeCoordinates(GameState &state, StateR
 	}
 }
 
+StateRef<Building> VehicleMission::pickInfiltrationTarget(GameState &state, const Vehicle &v)
+{
+	// Any owner. Each candidate gets random(100); the first highest wins.
+	StateRef<Building> best;
+	int bestScore = -1;
+	const int x = static_cast<int>(v.position.x);
+	const int y = static_cast<int>(v.position.y);
+	for (auto &b : v.city->buildings)
+	{
+		const auto centre = (b->bounds.p0 + b->bounds.p1) / 2;
+		const int dx = std::abs(centre.x - x);
+		const int dy = std::abs(centre.y - y);
+		if (2 * std::max(dx, dy) + std::min(dx, dy) >= INFILTRATION_TARGET_DISTANCE_LIMIT)
+		{
+			continue;
+		}
+		if (!b->isAtLeastTenPercentIntact())
+		{
+			continue;
+		}
+		const int score = randBoundsInclusive(state.rng, 0, 100);
+		if (score > bestScore)
+		{
+			bestScore = score;
+			best = b;
+		}
+	}
+	return best;
+}
+
 bool VehicleMission::acquireTargetBuilding(GameState &state, Vehicle &v)
 {
+	// Chosen right after the UFO leaves its dimension gate, from the gate's position
+	if (type == MissionType::InfiltrateSubvert && !subvert)
+	{
+		targetBuilding = pickInfiltrationTarget(state, v);
+		return (bool)targetBuilding;
+	}
 	std::list<StateRef<Building>> availableBuildings;
 	for (auto &b : v.city->buildings)
 	{

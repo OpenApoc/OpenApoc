@@ -164,6 +164,26 @@ void GameState::initState()
 				}
 			}
 		}
+		for (auto &b : city->buildings)
+		{
+			b->initialPartCount = 0;
+		}
+		for (auto &t : city->initial_tiles)
+		{
+			if (!t.second->isBuildingPart || t.second->commonProperty)
+			{
+				continue;
+			}
+			Vec2<int> pos2d{t.first.x, t.first.y};
+			for (auto &b : city->buildings)
+			{
+				if (b->bounds.within(pos2d))
+				{
+					b->initialPartCount++;
+					break;
+				}
+			}
+		}
 	}
 	for (auto &c : this->cities)
 	{
