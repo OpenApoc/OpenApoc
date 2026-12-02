@@ -1,7 +1,7 @@
 {
   "name": "openapoc",
   "version-string": "0.1.0-dev",
-  "builtin-baseline": "30ef65cad98f08e7197c9a1656fbd871bcb72f2d",
+  "builtin-baseline": "5ad42ec00d7723dde08c0df0910d9044e54ef032",
   "dependencies": [
     {
       "name": "sdl2",
