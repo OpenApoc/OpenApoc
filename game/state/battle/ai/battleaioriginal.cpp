@@ -544,6 +544,10 @@ void BattleAIOriginal::updateSightings(GameState &state)
 				continue;
 			}
 			auto &m = memoryOf(org, *seen);
+			if (blockOf(state, *seen) < 0)
+			{
+				continue;
+			}
 			m.lastSeen = now;
 			m.seenUntil = now + SEEN_TICKS;
 			m.block = blockOf(state, *seen);
@@ -604,6 +608,10 @@ void BattleAIOriginal::updateNoise(GameState &state)
 				if (!near)
 				{
 					continue;
+				}
+				if (sourceBlock < 0)
+				{
+					break;
 				}
 				m.lastSeen = now;
 				m.block = sourceBlock;
@@ -1123,8 +1131,14 @@ std::vector<sp<BattleUnit>> BattleAIOriginal::groupMembers(GameState &state,
 	for (auto &u : state.current_battle->units)
 	{
 		auto it = g.groupOf.find(u.first);
-		if (it != g.groupOf.end() && it->second == group && !u.second->isDead() &&
-		    knownAlive(org, *u.second))
+		if (it == g.groupOf.end() || it->second != group || u.second->isDead() ||
+		    !knownAlive(org, *u.second))
+		{
+			continue;
+		}
+		// Memory may have moved since the groups were made; skip units with no known block
+		const int block = memoryOf(org, *u.second).block;
+		if (block >= 0 && block < blockCount)
 		{
 			out.push_back(u.second);
 		}
