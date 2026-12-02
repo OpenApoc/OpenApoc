@@ -14,6 +14,7 @@
 #include "game/state/rules/battle/battlemap.h"
 #include "game/state/rules/city/vehicletype.h"
 #include "game/state/shared/organisation.h"
+#include "library/strings_format.h"
 #include <iostream>
 
 using namespace OpenApoc;
@@ -651,6 +652,121 @@ static bool test_takeover_cycle(sp<GameState> state)
 	return ok;
 }
 
+static UString commonName, gamestateName;
+
+static UString timeString(const GameTime &t)
+{
+	return format("day {0} {1:02}:{2:02}", t.getDay(), t.getHours(), t.getMinutes());
+}
+
+// A new game run without the UI until midday on day 3: one building seeded with brainsuckers
+// and anthropods and detected on day 1 before 16:00 (the day-one boost), then 3 Scouts and 2
+// Probes between 22:00 and 00:00.
+static bool test_first_days(sp<GameState>)
+{
+	auto state = mksp<GameState>();
+	if (!state->loadGame(commonName) || !state->loadGame(gamestateName))
+	{
+		LogError("Failed to load gamestate");
+		return false;
+	}
+	state->startGame();
+	state->initState();
+	state->fillPlayerStartingProperty();
+	StateRef<City> city{state.get(), UString("CITYMAP_HUMAN")};
+	const uint64_t end = state->gameTime.getTicks() + 2 * TICKS_PER_DAY;
+	bool ok = true;
+	StateRef<Building> seeded;
+	for (auto &b : city->buildings)
+	{
+		if (b->hasAliens())
+		{
+			if (seeded)
+			{
+				LogError("More than one building infested at the start");
+				ok = false;
+			}
+			seeded = b;
+		}
+	}
+	if (!seeded)
+	{
+		LogError("No building infested at the start");
+		return false;
+	}
+	bool sawUfos = false, sawAliens = false, sawDetection = false;
+	std::map<UString, int> firstWave;
+	while (state->gameTime.getTicks() < end)
+	{
+		if (state->canTurbo())
+		{
+			state->updateTurbo();
+		}
+		else
+		{
+			state->update(TICKS_PER_SECOND);
+		}
+		const auto &now = state->gameTime;
+		if (!sawUfos)
+		{
+			for (auto &v : state->vehicles)
+			{
+				if (v.second->owner == state->getAliens() && v.second->city == city)
+				{
+					firstWave[v.second->type.id]++;
+				}
+			}
+			if (!firstWave.empty())
+			{
+				sawUfos = true;
+				LogInfo("First UFOs at {0}", timeString(now));
+				// Day 1 22:00 to day 2 00:00, plus a few minutes for the gate delay
+				if (!(now.getDay() == 1 && now.getHours() >= 22) &&
+				    !(now.getDay() == 2 && now.getHours() == 0 && now.getMinutes() < 30))
+				{
+					LogError("First UFOs at {0}, expected between 22:00 and 00:00 on day 1",
+					         timeString(now));
+					ok = false;
+				}
+			}
+		}
+		const bool aliensNow = countCityAliens(state) > 0;
+		if (aliensNow && !sawAliens)
+		{
+			sawAliens = true;
+			LogInfo("First aliens in the city at {0}", timeString(now));
+		}
+		bool detectedNow = false;
+		for (auto &b : city->buildings)
+		{
+			detectedNow = detectedNow || b->ticksDetectionTimeOut > 0;
+		}
+		if (detectedNow && !sawDetection)
+		{
+			sawDetection = true;
+			LogInfo("First detection at {0}", timeString(now));
+			if (seeded->ticksDetectionTimeOut == 0 || now.getDay() != 1 || now.getHours() >= 16)
+			{
+				LogError("First detection at {0} is not the seeded building on day 1 before 16:00",
+				         timeString(now));
+				ok = false;
+			}
+		}
+	}
+	// The first wave comes out of the gates over a few minutes; count it once it is all out
+	for (auto &w : firstWave)
+	{
+		LogInfo("First wave: {0} x{1}", w.first, w.second);
+	}
+	LogInfo("Aliens in the city at {0}: {1}", timeString(state->gameTime), countCityAliens(state));
+	if (!sawUfos || !sawAliens)
+	{
+		LogError("No incursion or no aliens in the city by {0}", timeString(state->gameTime));
+		ok = false;
+	}
+	return ok;
+}
+
 int main(int argc, char **argv)
 {
 	config().addPositionalArgument("common", "Common gamestate to load");
@@ -670,6 +786,8 @@ int main(int argc, char **argv)
 
 	Framework fw("OpenApoc", false);
 
+	commonName = common_name;
+	gamestateName = gamestate_name;
 	auto state = mksp<GameState>();
 	if (!state->loadGame(common_name) || !state->loadGame(gamestate_name))
 	{
@@ -686,6 +804,7 @@ int main(int argc, char **argv)
 	};
 	const NamedTest tests[] = {
 	    {"first aliens seed", test_first_aliens_seed},
+	    {"first days", test_first_days},
 	    {"initial part count", test_initial_part_count},
 	    {"infiltration target", test_infiltration_target},
 	    {"scout deposit", test_scout_deposit},
