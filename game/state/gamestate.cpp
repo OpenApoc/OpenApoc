@@ -824,8 +824,10 @@ void GameState::invasion()
 		nextInvasion += TICKS_PER_MINUTE;
 		return;
 	}
+	// 24 h + random(2820) minutes + random(3600) seconds (doc/first-infestation-spec.md 3)
 	nextInvasion = gameTime.getTicks() + 24 * TICKS_PER_HOUR +
-	               randBoundsInclusive(rng, 0, (int)(72 * TICKS_PER_HOUR));
+	               randBoundsInclusive(rng, 0, 2820) * TICKS_PER_MINUTE +
+	               randBoundsInclusive(rng, 0, 3600) * TICKS_PER_SECOND;
 
 	auto invadingCity = StateRef<City>{this, "CITYMAP_ALIEN"};
 	auto invadingOrg = StateRef<Organisation>{this, "ORG_ALIEN"};

@@ -193,20 +193,38 @@
     </value>
   </entry>
   <entry>
+    <key>UFO_MISSION_PREFERENCE_13</key>
+    <value>
+      <week>13</week>
+      <missionList>
+        <entry>Infiltration</entry>
+        <entry>Infiltration</entry>
+        <entry>Infiltration</entry>
+        <entry>Attack</entry>
+        <entry>Attack</entry>
+        <entry>Attack</entry>
+        <entry>Subversion</entry>
+        <entry>Subversion</entry>
+        <entry>Overspawn</entry>
+        <entry>Overspawn</entry>
+      </missionList>
+    </value>
+  </entry>
+  <entry>
     <key>UFO_MISSION_PREFERENCE_14</key>
     <value>
       <week>14</week>
       <missionList>
         <entry>Infiltration</entry>
-		<entry>Infiltration</entry>
-		<entry>Infiltration</entry>
-		<entry>Attack</entry>
-		<entry>Attack</entry>
-		<entry>Subversion</entry>
-		<entry>Subversion</entry>
-		<entry>Overspawn</entry>
-		<entry>Overspawn</entry>
-		<entry>Overspawn</entry>
+        <entry>Infiltration</entry>
+        <entry>Infiltration</entry>
+        <entry>Attack</entry>
+        <entry>Attack</entry>
+        <entry>Subversion</entry>
+        <entry>Subversion</entry>
+        <entry>Infiltration</entry>
+        <entry>Overspawn</entry>
+        <entry>Overspawn</entry>
       </missionList>
     </value>
   </entry>
