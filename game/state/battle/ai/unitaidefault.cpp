@@ -1,6 +1,7 @@
 #include "game/state/battle/ai/unitaidefault.h"
 #include "game/state/battle/ai/aidecision.h"
 #include "game/state/battle/ai/aitype.h"
+#include "game/state/battle/ai/battleaioriginal.h"
 #include "game/state/battle/battleunit.h"
 #include "game/state/gamestate.h"
 #include "game/state/rules/battle/damage.h"
@@ -56,8 +57,13 @@ std::tuple<AIDecision, bool> UnitAIDefault::think(GameState &state, BattleUnit &
 	sp<AIAction> action;
 	sp<AIMovement> movement;
 
+	// The computer's units do not turn on their own for a while after an order (the original's
+	// pause after an order, doc/battle-ai-beta-comparison.md)
+	auto &originalAI = state.current_battle->originalAI;
+	const bool turnPaused = originalAI && originalAI->reactionsPaused(u);
+
 	// Turn to attacker in real time if we're idle
-	if (attackerPosition != NONE && !u.isBusy() && u.isConscious() &&
+	if (attackerPosition != NONE && !turnPaused && !u.isBusy() && u.isConscious() &&
 	    ticksAutoTurnAvailable <= state.gameTime.getTicks() &&
 	    BattleUnitMission::getFacing(u, (Vec3<float>)attackerPosition) != u.goalFacing)
 	{
@@ -104,7 +110,8 @@ std::tuple<AIDecision, bool> UnitAIDefault::think(GameState &state, BattleUnit &
 			if (u.fire_permission_mode == BattleUnit::FirePermissionMode::CeaseFire ||
 			    ((!e1 || !e1->canFire(state)) && (!e2 || !e2->canFire(state))))
 			{
-				if (ticksAutoTurnAvailable <= state.gameTime.getTicks() && !u.isMoving())
+				if (ticksAutoTurnAvailable <= state.gameTime.getTicks() && !u.isMoving() &&
+				    !turnPaused)
 				{
 					// Look at focused unit or find closest enemy
 					auto targetEnemy = u.focusUnit;

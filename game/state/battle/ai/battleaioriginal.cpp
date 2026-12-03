@@ -1,12 +1,15 @@
 #include "game/state/battle/ai/battleaioriginal.h"
 #include "framework/data.h"
+#include "framework/filesystem.h"
 #include "framework/framework.h"
 #include "framework/logger.h"
+#include "framework/options.h"
 #include "game/state/battle/ai/unitaihelper.h"
 #include "game/state/battle/battle.h"
 #include "game/state/battle/battleitem.h"
 #include "game/state/battle/battleunit.h"
 #include "game/state/battle/battleunitmission.h"
+#include "game/state/city/building.h"
 #include "game/state/gamestate.h"
 #include "game/state/rules/aequipmenttype.h"
 #include "game/state/rules/agenttype.h"
@@ -15,9 +18,12 @@
 #include "game/state/shared/aequipment.h"
 #include "game/state/shared/agent.h"
 #include "game/state/shared/organisation.h"
+#include "game/state/tilemap/tilemap.h"
+#include "game/state/tilemap/tileobject_battleunit.h"
 #include "library/strings_format.h"
 #include <algorithm>
 #include <cmath>
+#include <fstream>
 #include <glm/glm.hpp>
 #include <queue>
 #include <sstream>
@@ -51,6 +57,11 @@ constexpr int NOISE_RANGE = 10;
 constexpr int SEEN_TICKS = 36;
 // The original keeps the newest 10000 experiences
 constexpr size_t EXPERIENCE_MAX = 10000;
+// A squad member keeps this much teleporter charge in hand (the beta's teleporter routine)
+constexpr int TELEPORT_RESERVE = 64;
+// After a move or attack order a unit does not turn on its own for (behaviour + 1) x this many
+// ticks, the pre-release beta's figure (the release adds 20, doc/battle-ai-beta-comparison.md)
+constexpr int ORDER_PAUSE = 40;
 // Squad stage list (spec 4): actions in order, then the final stage (0)
 constexpr int STAGES[] = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 0};
 constexpr int STAGE_COUNT = sizeof(STAGES) / sizeof(STAGES[0]);
@@ -216,22 +227,120 @@ BattleAIOriginal::~BattleAIOriginal() = default;
 // ---------------------------------------------------------------------------------------------
 // Learning data
 
-void BattleAIOriginal::ensureLearningData(GameState &state)
+namespace
 {
-	if (!state.battleAIExperience.empty())
+constexpr const char *EXPERIENCE_FILE = "experiences.txt";
+constexpr const char *WEAPON_FILE = "weapons.txt";
+
+fs::path learningPath(const char *name)
+{
+	return fs::path(Options::battleAIDirOption.get()) / name;
+}
+} // namespace
+
+void BattleAIOriginal::loadLearningData(GameState &state)
+{
+	state.battleAIExperience.clear();
+	state.battleAIModelRebuilt = false;
+	state.battleAIWeaponTableAttacker.clear();
+	state.battleAIWeaponTableVictim.clear();
+	// Experiences learned in earlier battles, of this or any other game
+	std::ifstream experiences(learningPath(EXPERIENCE_FILE));
+	if (experiences)
 	{
-		return;
+		std::ostringstream text;
+		text << experiences.rdbuf();
+		state.battleAIExperience = text.str();
 	}
-	auto file = fw().data->fs.open("xcom3/tacdata/exper0.dat");
-	if (!file)
+	if (!readExperiences(state).empty())
 	{
-		LogWarning("Battle AI: no EXPER0.DAT, starting without experience");
-		return;
+		state.battleAIModelRebuilt = true;
 	}
-	auto size = file.size();
-	auto data = file.readAll();
-	writeExperiences(state, BrainModel::parseExperienceFile(
-	                            std::vector<uint8_t>(data.get(), data.get() + size)));
+	else
+	{
+		// None yet: the factory experiences
+		state.battleAIExperience.clear();
+		auto file = fw().data->fs.open("xcom3/tacdata/exper0.dat");
+		if (file)
+		{
+			auto size = file.size();
+			auto data = file.readAll();
+			writeExperiences(state, BrainModel::parseExperienceFile(
+			                            std::vector<uint8_t>(data.get(), data.get() + size)));
+		}
+		else
+		{
+			LogWarning("Battle AI: no EXPER0.DAT, starting without experience");
+		}
+	}
+	// Weapon tables: lines "attacker|victim <damage type> <entries...>"
+	std::ifstream weapons(learningPath(WEAPON_FILE));
+	std::string line;
+	while (std::getline(weapons, line))
+	{
+		std::istringstream in(line);
+		std::string table, damageType;
+		if (!(in >> table >> damageType) || (table != "attacker" && table != "victim"))
+		{
+			continue;
+		}
+		std::vector<int> row;
+		int v;
+		while (in >> v)
+		{
+			row.push_back(std::clamp(v, 0, 255));
+		}
+		if (row.size() != (size_t)TABLE_SIZE)
+		{
+			continue;
+		}
+		(table == "attacker" ? state.battleAIWeaponTableAttacker
+		                     : state.battleAIWeaponTableVictim)[damageType] = row;
+	}
+}
+
+void BattleAIOriginal::saveLearningData(const GameState &state, bool experiences)
+{
+	try
+	{
+		fs::path dir = Options::battleAIDirOption.get();
+		if (!fs::exists(dir) && !fs::create_directories(dir))
+		{
+			LogWarning("Battle AI: could not create \"{0}\"", dir.string());
+			return;
+		}
+		if (experiences)
+		{
+			std::ofstream out(learningPath(EXPERIENCE_FILE));
+			out << state.battleAIExperience;
+			if (!out)
+			{
+				LogWarning("Battle AI: could not write {0}", EXPERIENCE_FILE);
+			}
+		}
+		std::ofstream out(learningPath(WEAPON_FILE));
+		for (auto *tables : {&state.battleAIWeaponTableAttacker, &state.battleAIWeaponTableVictim})
+		{
+			for (auto &row : *tables)
+			{
+				out << (tables == &state.battleAIWeaponTableAttacker ? "attacker " : "victim ")
+				    << row.first;
+				for (auto v : row.second)
+				{
+					out << ' ' << v;
+				}
+				out << '\n';
+			}
+		}
+		if (!out)
+		{
+			LogWarning("Battle AI: could not write {0}", WEAPON_FILE);
+		}
+	}
+	catch (const fs::filesystem_error &e)
+	{
+		LogWarning("Battle AI: could not write its learning files: {0}", e.what());
+	}
 }
 
 std::vector<BrainExperience> BattleAIOriginal::readExperiences(const GameState &state)
@@ -268,7 +377,7 @@ void BattleAIOriginal::writeExperiences(GameState &state,
 		{
 			out << ' ' << e.inputs[i];
 		}
-		out << ';';
+		out << ";\n";
 	}
 	state.battleAIExperience = out.str();
 }
@@ -288,7 +397,7 @@ void BattleAIOriginal::init(GameState &state)
 		}
 		orgs.push_back(o);
 	}
-	ensureLearningData(state);
+	loadLearningData(state);
 	bool loaded = false;
 	if (!state.battleAIModelRebuilt)
 	{
@@ -368,6 +477,7 @@ void BattleAIOriginal::tick(GameState &state)
 	unitStep(state);
 	itemStep(state);
 	psiStep(state);
+	teleportStep(state);
 }
 
 void BattleAIOriginal::beginTurn(GameState &state, StateRef<Organisation> org)
@@ -392,7 +502,7 @@ void BattleAIOriginal::beginTurn(GameState &state, StateRef<Organisation> org)
 		auto &o = d.unitOrder.action != 0 ? d.unitOrder : d.squadOrder;
 		if (o.action != 0 && o.hasTarget && tileOf(*u.second) != o.target)
 		{
-			u.second->setMission(state, BattleUnitMission::gotoLocation(*u.second, o.target));
+			moveUnit(state, *u.second, o.target);
 		}
 	}
 }
@@ -1685,6 +1795,14 @@ bool BattleAIOriginal::evaluateSquadAction(GameState &state, const StateRef<Orga
 bool BattleAIOriginal::giveUp(GameState &state, const StateRef<Organisation> &org, int squad,
                               float best)
 {
+	// Both the beta and the release skip this in battles in alien-owned buildings (the Alien
+	// Dimension). The release also drops the withdraw and intercept actions there; the beta,
+	// which OpenApoc follows, keeps them (doc/battle-ai-beta-comparison.md)
+	auto &building = state.current_battle->mission_location_building;
+	if (building && building->owner == state.getAliens())
+	{
+		return false;
+	}
 	auto members = squadMembers(state, org, squad);
 	if (members.empty())
 	{
@@ -1811,7 +1929,7 @@ void BattleAIOriginal::squadMove(GameState &state, const std::vector<sp<BattleUn
 			to.x = std::clamp(to.x + DIRECTIONS[i % 8].x * ring, 0, battle.size.x - 1);
 			to.y = std::clamp(to.y + DIRECTIONS[i % 8].y * ring, 0, battle.size.y - 1);
 		}
-		members[i]->setMission(state, BattleUnitMission::gotoLocation(*members[i], to));
+		moveUnit(state, *members[i], to);
 	}
 }
 
@@ -1854,7 +1972,7 @@ void BattleAIOriginal::executeSquad(GameState &state, const StateRef<Organisatio
 			if (it != c.memberTargets.end())
 			{
 				units[m->id].individual = false;
-				m->setMission(state, BattleUnitMission::gotoLocation(*m, it->second));
+				moveUnit(state, *m, it->second);
 				slowest = std::max(slowest, travelTime(*m, it->second));
 			}
 		}
@@ -2063,7 +2181,7 @@ void BattleAIOriginal::fixedRoutine(GameState &state, BattleUnit &u, int group)
 	if (std::abs(here.x - targetTile.x) > 1 || std::abs(here.y - targetTile.y) > 1 ||
 	    here.z != targetTile.z)
 	{
-		u.setMission(state, BattleUnitMission::gotoLocation(u, targetTile));
+		moveUnit(state, u, targetTile);
 	}
 	auto &o = units[u.id].unitOrder;
 	o = {};
@@ -2145,7 +2263,7 @@ void BattleAIOriginal::executeUnit(GameState &state, BattleUnit &u, int action, 
 			Vec3<int> to = (Vec3<int>)(enemy->position + dir * (float)range);
 			to = {std::clamp(to.x, 0, battle.size.x - 1), std::clamp(to.y, 0, battle.size.y - 1),
 			      std::clamp(to.z, 0, battle.size.z - 1)};
-			u.setMission(state, BattleUnitMission::gotoLocation(u, to));
+			moveUnit(state, u, to);
 			o.hasTarget = true;
 			o.target = to;
 			break;
@@ -2177,7 +2295,7 @@ void BattleAIOriginal::executeUnit(GameState &state, BattleUnit &u, int action, 
 				break;
 			}
 			setMovement(u, 2);
-			u.setMission(state, BattleUnitMission::gotoLocation(u, blockCentre[bestBlock]));
+			moveUnit(state, u, blockCentre[bestBlock]);
 			o.hasTarget = true;
 			o.target = blockCentre[bestBlock];
 			break;
@@ -2187,7 +2305,7 @@ void BattleAIOriginal::executeUnit(GameState &state, BattleUnit &u, int action, 
 			auto start = units[u.id].startPosition;
 			if (tileOf(u) != start)
 			{
-				u.setMission(state, BattleUnitMission::gotoLocation(u, start));
+				moveUnit(state, u, start);
 				o.hasTarget = true;
 				o.target = start;
 			}
@@ -3186,13 +3304,30 @@ bool BattleAIOriginal::valueItem(GameState &state, BattleUnit &u, ItemOption &o)
 	return true;
 }
 
+void BattleAIOriginal::startPause(BattleUnit &u)
+{
+	units[u.id].pausedUntil = now + (behaviourSetting(u) + 1) * ORDER_PAUSE;
+}
+
+bool BattleAIOriginal::reactionsPaused(const BattleUnit &u) const
+{
+	auto it = units.find(u.id);
+	return it != units.end() && now < it->second.pausedUntil;
+}
+
+void BattleAIOriginal::moveUnit(GameState &state, BattleUnit &u, Vec3<int> target)
+{
+	u.setMission(state, BattleUnitMission::gotoLocation(u, target));
+	startPause(u);
+}
+
 void BattleAIOriginal::resumeOrder(GameState &state, BattleUnit &u)
 {
 	auto &d = units[u.id];
 	auto &o = d.unitOrder.action != 0 ? d.unitOrder : d.squadOrder;
 	if (o.action != 0 && o.hasTarget && tileOf(u) != o.target && u.canMove())
 	{
-		u.setMission(state, BattleUnitMission::gotoLocation(u, o.target));
+		moveUnit(state, u, o.target);
 	}
 }
 
@@ -3220,6 +3355,7 @@ void BattleAIOriginal::actOnItem(GameState &state, BattleUnit &u, const ItemOpti
 		const auto status = u.canAttackUnit(state, it->second);
 		if (status != WeaponStatus::NotFiring && u.startAttacking(state, o.holder, status))
 		{
+			startPause(u);
 			itemActions++;
 		}
 		return;
@@ -3315,7 +3451,7 @@ void BattleAIOriginal::actOnItem(GameState &state, BattleUnit &u, const ItemOpti
 		{
 			d.fetching = true;
 			d.fetchTarget = where;
-			u.setMission(state, BattleUnitMission::gotoLocation(u, where));
+			moveUnit(state, u, where);
 			itemActions++;
 		}
 		return;
@@ -3444,16 +3580,15 @@ float BattleAIOriginal::psiOption(GameState &state, BattleUnit &u, const AEquipm
 void BattleAIOriginal::psiStep(GameState &state)
 {
 	auto &battle = *state.current_battle;
-	// The original runs this layer in real time only (spec section 2)
-	if (battle.mode != Battle::Mode::RealTime)
-	{
-		return;
-	}
+	// Every tick in both modes, as in the pre-release beta (the release runs it in real time
+	// only, doc/battle-ai-beta-comparison.md); in turn-based, units of the side whose turn it is
 	std::vector<sp<BattleUnit>> candidates;
 	for (auto &u : battle.units)
 	{
 		if (controls(u.second->owner) && active(*u.second) &&
-		    u.second->moraleState == MoraleState::Normal)
+		    u.second->moraleState == MoraleState::Normal &&
+		    (battle.mode == Battle::Mode::RealTime ||
+		     u.second->owner == battle.currentActiveOrganisation))
 		{
 			candidates.push_back(u.second);
 		}
@@ -3494,6 +3629,103 @@ void BattleAIOriginal::psiStep(GameState &state)
 	if (u.startAttackPsi(state, target, status, bender->type))
 	{
 		psiAttacks++;
+	}
+}
+
+// ---------------------------------------------------------------------------------------------
+// Teleporters (the pre-release beta's routine, doc/battle-ai-beta-comparison.md)
+
+void BattleAIOriginal::teleportStep(GameState &state)
+{
+	auto &battle = *state.current_battle;
+	std::vector<sp<BattleUnit>> candidates;
+	for (auto &u : battle.units)
+	{
+		if (controls(u.second->owner) && active(*u.second) &&
+		    u.second->moraleState == MoraleState::Normal &&
+		    (battle.mode == Battle::Mode::RealTime ||
+		     u.second->owner == battle.currentActiveOrganisation))
+		{
+			candidates.push_back(u.second);
+		}
+	}
+	// From where the last pass stopped, the first unit that can jump does
+	for (size_t n = 0; n < candidates.size(); n++)
+	{
+		teleportCycle = (teleportCycle + 1) % candidates.size();
+		auto &u = *candidates[teleportCycle];
+		auto &d = units[u.id];
+		// A squad member exploring walks
+		if (!d.individual && d.squadOrder.action == 1)
+		{
+			continue;
+		}
+		// Only a unit on its way somewhere
+		Vec3<int> destination = {-1, -1, -1};
+		for (auto &m : u.missions)
+		{
+			if (m->type == BattleUnitMission::Type::GotoLocation)
+			{
+				destination = m->targetLocation;
+				break;
+			}
+		}
+		if (destination.x < 0 || destination == tileOf(u))
+		{
+			continue;
+		}
+		// The teleporter in hand with the most charge; a squad member keeps a reserve
+		sp<AEquipment> teleporter;
+		for (auto &e : {u.agent->rightHandItem, u.agent->leftHandItem})
+		{
+			if (e && e->type->type == AEquipmentType::Type::Teleporter &&
+			    (!teleporter || e->ammo > teleporter->ammo))
+			{
+				teleporter = e;
+			}
+		}
+		if (!teleporter)
+		{
+			continue;
+		}
+		const int charge =
+		    d.individual ? teleporter->ammo : std::max(0, teleporter->ammo - TELEPORT_RESERVE);
+		if (charge < u.getTeleporterCharge(destination) ||
+		    !u.canAfford(state, u.getTeleporterCost()))
+		{
+			continue;
+		}
+		// Land on the destination, or else the first free tile around it: 8 directions 2 and 3
+		// tiles out, then 4 directions 4 tiles out
+		static const Vec2<int> DIRECTIONS[] = {{1, 0},  {1, 1},   {0, 1},  {-1, 1},
+		                                       {-1, 0}, {-1, -1}, {0, -1}, {1, -1}};
+		auto &map = u.tileObject->map;
+		for (int i = 0; i < 21; i++)
+		{
+			Vec3<int> to = destination;
+			if (i > 0)
+			{
+				const int k = i - 1;
+				to.x += DIRECTIONS[k % 8].x * (k / 8 + 2);
+				to.y += DIRECTIONS[k % 8].y * (k / 8 + 2);
+			}
+			if (!map.tileIsValid(to))
+			{
+				continue;
+			}
+			auto t = map.getTile(to);
+			if (!t->getPassable(u.isLarge(), u.agent->type->bodyType->maxHeight) ||
+			    t->getUnitIfPresent(true, true, false, nullptr, false, u.isLarge()) ||
+			    (!u.canFly() && !t->getCanStand(u.isLarge())))
+			{
+				continue;
+			}
+			if (u.setMission(state, BattleUnitMission::teleport(u, teleporter, to)))
+			{
+				itemActions++;
+			}
+			return;
+		}
 	}
 }
 
@@ -3581,7 +3813,7 @@ void BattleAIOriginal::endOrder(GameState &state, int slot)
 		{
 			out << ' ' << e.inputs[i];
 		}
-		out << ';';
+		out << ";\n";
 		state.battleAIExperience += out.str();
 		learned = true;
 		experiencesGraded++;
@@ -3629,19 +3861,21 @@ void BattleAIOriginal::battleEnded(GameState &state)
 			endOrder(state, i);
 		}
 	}
-	if (!learned)
+	// Kept in files, so it carries over to later battles and games (the weapon tables change on
+	// every hit, the experiences only when an order was graded)
+	if (learned)
 	{
-		return;
+		auto records = readExperiences(state);
+		if (records.size() > EXPERIENCE_MAX)
+		{
+			records.erase(records.begin(), records.end() - EXPERIENCE_MAX);
+			writeExperiences(state, records);
+		}
+		state.battleAIModelRebuilt = true;
+		LogInfo("Battle AI: learned from the battle, {0} experiences", records.size());
 	}
-	auto records = readExperiences(state);
-	if (records.size() > EXPERIENCE_MAX)
-	{
-		records.erase(records.begin(), records.end() - EXPERIENCE_MAX);
-		writeExperiences(state, records);
-	}
-	state.battleAIModelRebuilt = true;
+	saveLearningData(state, learned);
 	learned = false;
-	LogInfo("Battle AI: learned from the battle, {0} experiences", records.size());
 }
 
 } // namespace OpenApoc

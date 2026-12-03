@@ -2,8 +2,10 @@
 
 #include "framework/configfile.h"
 #include "framework/data.h"
+#include "framework/filesystem.h"
 #include "framework/framework.h"
 #include "framework/logger.h"
+#include "framework/options.h"
 #include "game/state/battle/ai/battleaioriginal.h"
 #include "game/state/battle/ai/brainmodel.h"
 #include "game/state/battle/battle.h"
@@ -258,6 +260,19 @@ static bool runBattle(sp<GameState> state, bool turnBased)
 	          state->battleAIExperience.size() > experienceBefore;
 	ai.battleEnded(*state);
 	ok = ok && state->battleAIModelRebuilt;
+	// What was learned is kept in the battle AI directory, not in the game: loading it gives
+	// back the same experiences and weapon tables
+	const auto learnedText = state->battleAIExperience;
+	const auto attacker = state->battleAIWeaponTableAttacker;
+	const auto victim = state->battleAIWeaponTableVictim;
+	state->battleAIExperience.clear();
+	state->battleAIModelRebuilt = false;
+	state->battleAIWeaponTableAttacker.clear();
+	state->battleAIWeaponTableVictim.clear();
+	BattleAIOriginal::loadLearningData(*state);
+	ok = ok && state->battleAIModelRebuilt && state->battleAIExperience == learnedText &&
+	     state->battleAIWeaponTableAttacker == attacker &&
+	     state->battleAIWeaponTableVictim == victim;
 	// The rebuilt model is built from what the state holds now
 	BrainModel model;
 	model.rebuild(BattleAIOriginal::readExperiences(*state));
@@ -289,6 +304,11 @@ int main(int argc, char **argv)
 	}
 
 	Framework fw("OpenApoc", false);
+
+	// Learning files go to a scratch directory, starting from the factory data
+	const fs::path aiDir = fs::temp_directory_path() / "openapoc_test_battle_ai";
+	fs::remove_all(aiDir);
+	Options::battleAIDirOption.set(aiDir.string());
 
 	auto state = mksp<GameState>();
 	if (!state->loadGame(common_name) || !state->loadGame(gamestate_name))
@@ -325,5 +345,6 @@ int main(int argc, char **argv)
 			failed++;
 		}
 	}
+	fs::remove_all(aiDir);
 	return failed ? EXIT_FAILURE : EXIT_SUCCESS;
 }

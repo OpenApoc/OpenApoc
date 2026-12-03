@@ -1368,6 +1368,19 @@ int BattleUnit::getMotionScannerCost() const { return initialTU * 10 / 100; }
 
 int BattleUnit::getTeleporterCost() const { return initialTU * 55 / 100; }
 
+int BattleUnit::getTeleporterCharge(Vec3<int> target) const
+{
+	// The pre-release beta's distance, in half tiles: the larger of the horizontal distance
+	// (longer axis + half the shorter) and the vertical one, plus half the smaller; a jump uses
+	// half of it (doc/battle-ai-beta-comparison.md)
+	const Vec3<int> from = (Vec3<int>)position;
+	const int dx = std::abs(target.x - from.x), dy = std::abs(target.y - from.y);
+	const int horizontal = 2 * std::max(dx, dy) + std::min(dx, dy);
+	const int vertical = 2 * std::abs(target.z - from.z);
+	const int larger = std::max(horizontal, vertical), smaller = std::min(horizontal, vertical);
+	return (larger + smaller / 2) / 2;
+}
+
 int BattleUnit::getTurnCost() const { return 1; }
 
 int BattleUnit::getBodyStateChangeCost(BodyState from, BodyState to) const

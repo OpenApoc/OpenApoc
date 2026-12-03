@@ -150,6 +150,7 @@ extern ConfigOptionString defaultTooltipFont;
 
 extern ConfigOptionString saveDirOption;
 extern ConfigOptionBool packSaveOption;
+extern ConfigOptionString battleAIDirOption;
 
 extern ConfigOptionBool skipIntroOption;
 extern ConfigOptionString loadGameOption;

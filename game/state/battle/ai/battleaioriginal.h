@@ -33,7 +33,8 @@ enum class PsiStatus;
 // Gunfire at the chosen target and morale are the game's own, as in the original.
 //
 // Its per-battle state is not saved: after loading a battle the AI starts with an empty memory.
-// What it has learned (experiences, weapon tables) lives in GameState and is saved.
+// What it has learned (experiences, weapon tables) is kept in files across games, as the
+// original's BRAIN, EXPERIEN and WEAPEXP files were: it is not reset by a new game or a load.
 class BattleAIOriginal
 {
   public:
@@ -64,9 +65,14 @@ class BattleAIOriginal
 	void unitDown(GameState &state, BattleUnit &victim, StateRef<BattleUnit> attacker, bool dead);
 	// The battle ended: rebuild the model when anything was learned
 	void battleEnded(GameState &state);
+	// The unit had a move or attack order a moment ago: it should not turn on its own yet
+	bool reactionsPaused(const BattleUnit &u) const;
 
-	// Learning data in GameState: load the factory data on first use
-	static void ensureLearningData(GameState &state);
+	// Learning data, kept in the battle AI directory (not in saved games): load it into
+	// GameState, the factory data where there is none; write it back (the experiences only when
+	// asked)
+	static void loadLearningData(GameState &state);
+	static void saveLearningData(const GameState &state, bool experiences);
 	static std::vector<BrainExperience> readExperiences(const GameState &state);
 	static void writeExperiences(GameState &state, const std::vector<BrainExperience> &records);
 
@@ -112,6 +118,8 @@ class BattleAIOriginal
 		// Walking to an item to take it (the original's order state 3)
 		bool fetching = false;
 		Vec3<int> fetchTarget = {0, 0, 0};
+		// No turning on its own until then (the original's countdown +0x28A)
+		Ticks pausedUntil = 0;
 	};
 
 	class Slot
@@ -212,6 +220,7 @@ class BattleAIOriginal
 	size_t dangerCycle = 0;
 	ItemPass itemPass;
 	size_t psiCycle = 0;
+	size_t teleportCycle = 0;
 	// Block graph
 	int blockCount = 0;
 	std::vector<std::vector<std::pair<int, int>>> links; // per block: (block, link cost)
@@ -292,11 +301,17 @@ class BattleAIOriginal
 	               Vec3<int> point);
 	float payloadQuality(GameState &state, const AEquipmentType &payload) const;
 	void resumeOrder(GameState &state, BattleUnit &u);
+	// Start the pause after an order; move orders start it
+	void startPause(BattleUnit &u);
+	void moveUnit(GameState &state, BattleUnit &u, Vec3<int> target);
 
 	// Psionics (spec 8)
 	void psiStep(GameState &state);
 	float psiOption(GameState &state, BattleUnit &u, const AEquipmentType &bender,
 	                StateRef<BattleUnit> &target, PsiStatus &status);
+
+	// Teleporters (the pre-release beta's routine)
+	void teleportStep(GameState &state);
 
 	// Learning
 	int startExperience(const Candidate &c, int row, bool unitOrder);

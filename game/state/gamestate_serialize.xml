@@ -58,10 +58,6 @@
     <member>gameTime</member>
     <member>gameTimeBeforeBattle</member>
     <member>missionLocationBattleBuilding</member>
-    <member>battleAIExperience</member>
-    <member>battleAIModelRebuilt</member>
-    <member>battleAIWeaponTableAttacker</member>
-    <member>battleAIWeaponTableVictim</member>
     <member>eventFromBattleText</member>
     <member>eventFromBattle</member>
     <member type="SectionMap">battle_maps</member>
