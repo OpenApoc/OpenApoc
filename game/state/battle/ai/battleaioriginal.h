@@ -17,15 +17,20 @@ namespace OpenApoc
 class GameState;
 class Battle;
 class BattleUnit;
+class BattleItem;
+class AEquipment;
+class AEquipmentType;
 class Organisation;
 class DamageType;
 enum class BattleUnitType;
 enum class BodyPart;
+enum class PsiStatus;
 
 // The original game's battle AI (doc/battle-ai-spec.md): a squad layer and a unit layer that
 // score candidate actions with a learned model, an enemy memory per organisation, enemy groups,
-// a danger map, danger-weighted routes over line-of-sight blocks, and learning from graded
-// orders. Attacks, psionics and morale are still OpenApoc's own (spec open questions 5..7).
+// a danger map, danger-weighted routes over line-of-sight blocks, learning from graded orders,
+// an item layer (weapons, grenades, gadgets, pick-ups and whom to attack) and a psionic layer.
+// Gunfire at the chosen target and morale are the game's own, as in the original.
 //
 // Its per-battle state is not saved: after loading a battle the AI starts with an empty memory.
 // What it has learned (experiences, weapon tables) lives in GameState and is saved.
@@ -44,6 +49,8 @@ class BattleAIOriginal
 	int squadDecisions = 0;
 	int unitDecisions = 0;
 	int experiencesGraded = 0;
+	int itemActions = 0;
+	int psiAttacks = 0;
 
 	~BattleAIOriginal();
 
@@ -102,6 +109,9 @@ class BattleAIOriginal
 		int hitsTaken = 0;
 		Vec3<int> startPosition = {0, 0, 0};
 		int squad = -1;
+		// Walking to an item to take it (the original's order state 3)
+		bool fetching = false;
+		Vec3<int> fetchTarget = {0, 0, 0};
 	};
 
 	class Slot
@@ -147,6 +157,33 @@ class BattleAIOriginal
 		float total = 0.0f;
 	};
 
+	// One item a unit could use, pick up or take (spec 8, "Item layer")
+	class ItemOption
+	{
+	  public:
+		sp<AEquipment> item;
+		sp<BattleItem> ground;       // the item lies on the ground
+		StateRef<BattleUnit> holder; // another unit carries it
+		bool mine = false;
+		bool enemy = false;
+		float value = 0.0f;
+		sp<AEquipment> clip;    // clip to load into a gun
+		bool hasTarget = false; // explosive target point found
+		Vec3<int> target = {0, 0, 0};
+	};
+
+	// The item layer's pass over one organisation
+	class ItemPass
+	{
+	  public:
+		size_t orgIndex = 0;
+		bool started = false;
+		std::vector<UString> pending;
+		// Per item, in the order first valued: the unit that values it most, and how
+		std::vector<std::pair<UString, ItemOption>> best;
+		std::map<const AEquipment *, size_t> bestIndex;
+	};
+
 	class RouteResult
 	{
 	  public:
@@ -173,6 +210,8 @@ class BattleAIOriginal
 	std::set<UString> turnDoneUnits;
 	size_t unitCycle = 0;
 	size_t dangerCycle = 0;
+	ItemPass itemPass;
+	size_t psiCycle = 0;
 	// Block graph
 	int blockCount = 0;
 	std::vector<std::vector<std::pair<int, int>>> links; // per block: (block, link cost)
@@ -240,6 +279,24 @@ class BattleAIOriginal
 	int unitRow(GameState &state, BattleUnit &u, int group);
 	void executeUnit(GameState &state, BattleUnit &u, int action, int group);
 	int travelTime(const BattleUnit &u, Vec3<int> target) const;
+
+	// Items (spec 8)
+	bool itemUser(GameState &state, const BattleUnit &u) const;
+	void itemStep(GameState &state);
+	void valueItems(GameState &state, BattleUnit &u);
+	bool valueItem(GameState &state, BattleUnit &u, ItemOption &o);
+	void actOnItem(GameState &state, BattleUnit &u, const ItemOption &o);
+	bool bestTarget(GameState &state, BattleUnit &u, const AEquipmentType &payload, int &value,
+	                Vec3<int> &point);
+	int blastValue(GameState &state, const BattleUnit &u, const AEquipmentType &payload,
+	               Vec3<int> point);
+	float payloadQuality(GameState &state, const AEquipmentType &payload) const;
+	void resumeOrder(GameState &state, BattleUnit &u);
+
+	// Psionics (spec 8)
+	void psiStep(GameState &state);
+	float psiOption(GameState &state, BattleUnit &u, const AEquipmentType &bender,
+	                StateRef<BattleUnit> &target, PsiStatus &status);
 
 	// Learning
 	int startExperience(const Candidate &c, int row, bool unitOrder);

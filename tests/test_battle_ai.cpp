@@ -248,11 +248,13 @@ static bool runBattle(sp<GameState> state, bool turnBased)
 			moved++;
 		}
 	}
-	printf("Battle (%s): %d squad decisions, %d unit decisions, %d graded, %d of %d AI units "
-	       "moved, %d player turns\n",
+	printf("Battle (%s): %d squad decisions, %d unit decisions, %d graded, %d item actions, %d psi "
+	       "attacks, %d of %d AI units moved, %d player turns\n",
 	       turnBased ? "turn-based" : "real time", ai.squadDecisions, ai.unitDecisions,
-	       ai.experiencesGraded, moved, aiUnits, playerTurns);
+	       ai.experiencesGraded, ai.itemActions, ai.psiAttacks, moved, aiUnits, playerTurns);
+	// Spec 8: the item layer acts in the real-time raid (a short turn-based one may see no contact)
 	bool ok = ai.squadDecisions > 0 && moved > 0 && ai.experiencesGraded > 0 &&
+	          (turnBased || ai.itemActions > 0) &&
 	          state->battleAIExperience.size() > experienceBefore;
 	ai.battleEnded(*state);
 	ok = ok && state->battleAIModelRebuilt;

@@ -2,7 +2,9 @@
 #include "framework/data.h"
 #include "framework/framework.h"
 #include "framework/logger.h"
+#include "game/state/battle/ai/unitaihelper.h"
 #include "game/state/battle/battle.h"
+#include "game/state/battle/battleitem.h"
 #include "game/state/battle/battleunit.h"
 #include "game/state/battle/battleunitmission.h"
 #include "game/state/gamestate.h"
@@ -364,6 +366,8 @@ void BattleAIOriginal::tick(GameState &state)
 	}
 	squadStep(state);
 	unitStep(state);
+	itemStep(state);
+	psiStep(state);
 }
 
 void BattleAIOriginal::beginTurn(GameState &state, StateRef<Organisation> org)
@@ -2307,6 +2311,1194 @@ void BattleAIOriginal::unitStep(GameState &state)
 	if (d.squadOrder.action != 0 && o.hasTarget)
 	{
 		d.squadOrder.deadline += travelTime(u, o.target);
+	}
+}
+
+// ---------------------------------------------------------------------------------------------
+// Item layer (spec 8)
+
+namespace
+{
+// Kinds that never use items (the original's unit +0x2B8 by kind)
+const char *const NO_ITEM_KINDS[] = {"AGENTTYPE_BRAINSUCKER",
+                                     "AGENTTYPE_CHRYSALIS",
+                                     "AGENTTYPE_HYPERWORM",
+                                     "AGENTTYPE_MEGASPAWN",
+                                     "AGENTTYPE_MICRONOID_AGGREGATE",
+                                     "AGENTTYPE_MULTIWORM",
+                                     "AGENTTYPE_MULTIWORM_EGG",
+                                     "AGENTTYPE_POPPER",
+                                     "AGENTTYPE_PSIMORPH",
+                                     "AGENTTYPE_QUEENSPAWN",
+                                     "AGENTTYPE_SPITTER"};
+
+bool usesItems(const BattleUnit &u)
+{
+	for (auto id : NO_ITEM_KINDS)
+	{
+		if (isType(u, id))
+		{
+			return false;
+		}
+	}
+	return true;
+}
+
+// Distance figure for item values: 16 + the original's distance figure
+int itemDistance(Vec3<int> a, Vec3<int> b) { return 16 + distanceFigure(a - b); }
+
+bool within(Vec3<int> a, Vec3<int> b) // within 1 tile across, same level
+{
+	return std::abs(a.x - b.x) <= 1 && std::abs(a.y - b.y) <= 1 && a.z == b.z;
+}
+
+bool inHand(const AEquipment &e)
+{
+	return e.equippedSlotType == EquipmentSlotType::RightHand ||
+	       e.equippedSlotType == EquipmentSlotType::LeftHand;
+}
+
+// Inventory space in use (the original's +0x478; 38 at most)
+int spaceInUse(const BattleUnit &u)
+{
+	int used = 0;
+	for (auto &e : u.agent->equipment)
+	{
+		if (e->type->type != AEquipmentType::Type::Armor)
+		{
+			used += e->type->equipscreen_size.x * e->type->equipscreen_size.y;
+		}
+	}
+	return used;
+}
+
+// Relation weight of the blast evaluation (table 0x1D3428)
+int relationWeight(const StateRef<Organisation> &org, const StateRef<Organisation> &other)
+{
+	if (org == other)
+	{
+		return 100;
+	}
+	switch (org->isRelatedTo(other))
+	{
+		case Organisation::Relation::Allied:
+			return 100;
+		case Organisation::Relation::Unfriendly:
+			return -45;
+		case Organisation::Relation::Hostile:
+			return -100;
+		default:
+			return 0;
+	}
+}
+
+enum class PayloadKind
+{
+	Other,
+	Smoke,
+	Gas,
+	Explosive
+};
+
+PayloadKind payloadKind(const AEquipmentType &p)
+{
+	if (!p.damage_type)
+	{
+		return PayloadKind::Other;
+	}
+	auto &dt = *p.damage_type;
+	if (dt.effectType == DamageType::EffectType::Smoke)
+	{
+		return PayloadKind::Smoke;
+	}
+	if (dt.blockType == DamageType::BlockType::Gas || dt.blockType == DamageType::BlockType::Fire)
+	{
+		return PayloadKind::Gas;
+	}
+	if (dt.blockType == DamageType::BlockType::Physical && p.explosion_depletion_rate > 0)
+	{
+		return PayloadKind::Explosive;
+	}
+	return PayloadKind::Other;
+}
+
+// A payload's raw power: damage^3 / depletion^2
+float payloadPower(const AEquipmentType &p)
+{
+	const float d = (float)p.damage;
+	const float r = (float)std::max(1, p.explosion_depletion_rate);
+	return d * d * d / (r * r);
+}
+} // namespace
+
+bool BattleAIOriginal::itemUser(GameState &state, const BattleUnit &u) const
+{
+	auto &battle = *state.current_battle;
+	return controls(u.owner) && active(u) && u.moraleState == MoraleState::Normal && usesItems(u) &&
+	       (battle.mode == Battle::Mode::RealTime || u.owner == battle.currentActiveOrganisation);
+}
+
+float BattleAIOriginal::payloadQuality(GameState &state, const AEquipmentType &payload) const
+{
+	if (!payload.damage_type)
+	{
+		return 1.0f;
+	}
+	const float mean = meanWeaponRow(state, 2, payload.damage_type);
+	return std::max(0.0f, 20.0f * mean - 950.0f) / 50.0f;
+}
+
+int BattleAIOriginal::blastValue(GameState &state, const BattleUnit &u,
+                                 const AEquipmentType &payload, Vec3<int> point)
+{
+	auto &battle = *state.current_battle;
+	if (!payload.damage_type)
+	{
+		return 0;
+	}
+	auto &dt = *payload.damage_type;
+	const bool alwaysHarms = dt.blockType == DamageType::BlockType::Physical ||
+	                         dt.blockType == DamageType::BlockType::Psionic;
+	int value = 0;
+	for (auto &e : battle.units)
+	{
+		auto &v = *e.second;
+		if (v.isDead() || v.retreated || !v.tileObject)
+		{
+			continue;
+		}
+		const auto d = tileOf(v) - point;
+		if (std::abs(d.x) > 11 || std::abs(d.y) > 11 || std::abs(d.z) > 7)
+		{
+			continue;
+		}
+		if (v.owner != u.owner && memoryOf(u.owner, v).seenUntil < now)
+		{
+			continue;
+		}
+		const int reach = std::max({std::abs(d.x), std::abs(d.y), std::abs(d.z)});
+		const int damage = payload.damage - payload.explosion_depletion_rate * reach;
+		if (damage <= 0)
+		{
+			continue;
+		}
+		if (!alwaysHarms)
+		{
+			auto it = dt.modifiers.find(v.agent->type->damage_modifier);
+			if (it != dt.modifiers.end() && it->second <= 0)
+			{
+				continue;
+			}
+		}
+		value -= relationWeight(u.owner, v.owner) * damage;
+	}
+	return value;
+}
+
+bool BattleAIOriginal::bestTarget(GameState &state, BattleUnit &u, const AEquipmentType &payload,
+                                  int &value, Vec3<int> &point)
+{
+	auto &battle = *state.current_battle;
+	auto org = u.owner;
+	const auto here = tileOf(u);
+	const auto kind = payloadKind(payload);
+	if (kind == PayloadKind::Other)
+	{
+		return false;
+	}
+	const int range = std::max(1, payload.range / 24);
+	auto inRange = [&](Vec3<int> p)
+	{
+		return std::abs(p.x - here.x) <= range && std::abs(p.y - here.y) <= range &&
+		       std::abs(p.z - here.z) <= range && p.x >= 0 && p.y >= 0 && p.z >= 0 &&
+		       p.x < battle.size.x && p.y < battle.size.y && p.z < battle.size.z;
+	};
+	auto inSight = [&](Vec3<int> p)
+	{ return u.hasLineToPosition(Vec3<float>(p) + Vec3<float>(0.5f, 0.5f, 0.5f), true); };
+	bool found = false;
+	auto consider = [&](Vec3<int> p, int v)
+	{
+		if (!found || v > value)
+		{
+			found = true;
+			value = v;
+			point = p;
+		}
+	};
+	auto &d = units[u.id];
+	const auto &order = d.unitOrder.action != 0 ? d.unitOrder : d.squadOrder;
+	const auto trigger = payload.trigger_type;
+
+	if (kind == PayloadKind::Smoke)
+	{
+		// Cover a move away from the nearest enemy in sight
+		sp<BattleUnit> enemy;
+		int nearest = 0;
+		for (auto &e : battle.units)
+		{
+			auto &v = *e.second;
+			if (!active(v) || !isThreat(org, v) || memoryOf(org, v).seenUntil < now ||
+			    !u.hasLineToUnit(e.second, true))
+			{
+				continue;
+			}
+			const auto dv = tileOf(v) - here;
+			const int dd = dv.x * dv.x + dv.y * dv.y + dv.z * dv.z;
+			if (!enemy || dd < nearest)
+			{
+				enemy = e.second;
+				nearest = dd;
+			}
+		}
+		if (enemy)
+		{
+			const auto away = here - tileOf(*enemy);
+			const auto move = order.hasTarget ? order.target - here : Vec3<int>{0, 0, 0};
+			if (move.x * away.x + move.y * away.y + move.z * away.z > 0 || d.squadOrder.action == 8)
+			{
+				const int r =
+				    (payload.damage - 1) / std::max(1, payload.explosion_depletion_rate) + 1;
+				const auto dir = glm::normalize(Vec3<float>(tileOf(*enemy) - here));
+				const Vec3<int> p = here + Vec3<int>(glm::round(dir * (float)r));
+				if (inRange(p))
+				{
+					consider(p, blastValue(state, u, payload, p) + 10000);
+				}
+			}
+		}
+		return found;
+	}
+
+	if (trigger == TriggerType::Proximity)
+	{
+		// A point in the block the unit is heading for
+		const int b = order.hasTarget ? blockAt(state, order.target) : -1;
+		if (b >= 0)
+		{
+			auto &lb = *battle.losBlocks[b];
+			const Vec3<int> p = {randBoundsExclusive(state.rng, lb.start.x, lb.end.x),
+			                     randBoundsExclusive(state.rng, lb.start.y, lb.end.y),
+			                     randBoundsExclusive(state.rng, lb.start.z, lb.end.z)};
+			if (inRange(p))
+			{
+				const int v = blastValue(state, u, payload, p);
+				consider(p, v == 0 ? 50000 : v);
+			}
+		}
+		return found;
+	}
+
+	// The unit's current target
+	auto target = u.targetUnit ? u.targetUnit : u.focusUnit;
+	if (target && active(*target) && inRange(tileOf(*target)))
+	{
+		consider(tileOf(*target), blastValue(state, u, payload, tileOf(*target)));
+	}
+	if (trigger == TriggerType::Boomeroid)
+	{
+		return found;
+	}
+	// The nearest enemy group centre in sight
+	computeGroups(state, org, 0);
+	auto &g = groups[org.id][0];
+	int group = -1;
+	float nearest = 0;
+	for (size_t i = 0; i < g.centres.size(); i++)
+	{
+		const float dd = glm::distance(g.centres[i], u.position);
+		if (group < 0 || dd < nearest)
+		{
+			group = (int)i;
+			nearest = dd;
+		}
+	}
+	if (group >= 0)
+	{
+		const Vec3<int> c = g.centres[group];
+		if (inRange(c) && inSight(c))
+		{
+			consider(c, blastValue(state, u, payload, c));
+		}
+	}
+	if (kind != PayloadKind::Explosive)
+	{
+		return found;
+	}
+	// Up to four neighbouring blocks in sight, by their priority
+	const int b = blockOf(state, u);
+	if (b >= 0)
+	{
+		int n = 0;
+		for (auto &l : links[b])
+		{
+			if (n++ >= 4)
+			{
+				break;
+			}
+			const auto c = blockCentre[l.first];
+			if (inRange(c) && inSight(c))
+			{
+				consider(c, blastValue(state, u, payload, c) +
+				                4 * battle.losBlocks[l.first]->ai_target_priority);
+			}
+		}
+	}
+	// The most powerful explosive lying in sight that the organisation did not drop
+	sp<BattleItem> charge;
+	float power = 0;
+	for (auto &bi : battle.items)
+	{
+		if (!bi->item || bi->item->ownerOrganisation == org)
+		{
+			continue;
+		}
+		const Vec3<int> p = bi->position;
+		auto payloadType = bi->item->getPayloadType();
+		if (!payloadType || payloadKind(*payloadType) != PayloadKind::Explosive ||
+		    !battle.getVisible(org, p.x, p.y, p.z) || !inRange(p) || !inSight(p))
+		{
+			continue;
+		}
+		const float pw = payloadPower(*payloadType);
+		if (pw > power)
+		{
+			power = pw;
+			charge = bi;
+		}
+	}
+	if (charge)
+	{
+		const Vec3<int> p = charge->position;
+		consider(p, blastValue(state, u, payload, p) + (int)std::min(power, 1e6f));
+	}
+	return found;
+}
+
+void BattleAIOriginal::itemStep(GameState &state)
+{
+	auto &battle = *state.current_battle;
+	auto &p = itemPass;
+	if (!p.started)
+	{
+		p.best.clear();
+		p.bestIndex.clear();
+		p.pending.clear();
+		for (size_t n = 0; n < orgs.size() && p.pending.empty(); n++)
+		{
+			p.orgIndex = (p.orgIndex + 1) % orgs.size();
+			for (auto &u : battle.units)
+			{
+				if (u.second->owner == orgs[p.orgIndex] && itemUser(state, *u.second))
+				{
+					p.pending.push_back(u.first);
+				}
+			}
+		}
+		if (p.pending.empty())
+		{
+			return;
+		}
+		p.started = true;
+		return;
+	}
+	if (!p.pending.empty())
+	{
+		// One unit per tick
+		auto id = p.pending.back();
+		p.pending.pop_back();
+		auto it = battle.units.find(id);
+		if (it != battle.units.end() && itemUser(state, *it->second))
+		{
+			valueItems(state, *it->second);
+		}
+		return;
+	}
+	// Every unit valued: each takes its best item, and they act in random order
+	p.started = false;
+	std::map<UString, ItemOption> chosen;
+	for (auto &e : p.best)
+	{
+		auto &c = chosen[e.first];
+		if (e.second.value > c.value)
+		{
+			c = e.second;
+		}
+	}
+	std::vector<UString> order;
+	for (auto &c : chosen)
+	{
+		order.push_back(c.first);
+	}
+	for (int i = (int)order.size() - 1; i > 0; i--)
+	{
+		std::swap(order[i], order[randBoundsInclusive(state.rng, 0, i)]);
+	}
+	for (auto &id : order)
+	{
+		auto it = battle.units.find(id);
+		if (it != battle.units.end() && itemUser(state, *it->second))
+		{
+			actOnItem(state, *it->second, chosen[id]);
+		}
+	}
+	p.best.clear();
+	p.bestIndex.clear();
+}
+
+void BattleAIOriginal::valueItems(GameState &state, BattleUnit &u)
+{
+	auto &battle = *state.current_battle;
+	auto org = u.owner;
+	const auto here = tileOf(u);
+	std::vector<ItemOption> options;
+	for (auto &e : u.agent->equipment)
+	{
+		if (e->type->type != AEquipmentType::Type::Armor)
+		{
+			ItemOption o;
+			o.item = e;
+			o.mine = true;
+			options.push_back(o);
+		}
+	}
+	for (auto &bi : battle.items)
+	{
+		const Vec3<int> p = bi->position;
+		// Armed items (primed grenades, mines, pods) are left alone
+		if (bi->item && bi->item->type->type != AEquipmentType::Type::Armor && !bi->item->primed &&
+		    !bi->falling && bi->tileObject && battle.getVisible(org, p.x, p.y, p.z))
+		{
+			ItemOption o;
+			o.item = bi->item;
+			o.ground = bi;
+			options.push_back(o);
+		}
+	}
+	for (auto &e : battle.units)
+	{
+		auto &w = *e.second;
+		if (&w == &u || w.isDead() || w.retreated || !w.tileObject || !usesItems(w))
+		{
+			continue;
+		}
+		const bool down = !w.isConscious();
+		const bool carrierSeen = down && (w.owner == org || memoryOf(org, w).seenUntil >= now);
+		const bool squadMate =
+		    !down && w.owner == org && w.moraleState == MoraleState::Normal && tileOf(w) != here;
+		const bool enemy = !down && isThreat(org, w) && memoryOf(org, w).lastSeen >= 0;
+		if (!carrierSeen && !squadMate && !enemy)
+		{
+			continue;
+		}
+		for (auto &item : w.agent->equipment)
+		{
+			if (item->type->type == AEquipmentType::Type::Armor || (enemy && !inHand(*item)))
+			{
+				continue;
+			}
+			ItemOption o;
+			o.item = item;
+			o.holder = {&state, w.id};
+			o.enemy = enemy;
+			options.push_back(o);
+		}
+	}
+	for (auto &o : options)
+	{
+		if (!valueItem(state, u, o) || o.value <= 0)
+		{
+			continue;
+		}
+		auto key = o.item.get();
+		auto it = itemPass.bestIndex.find(key);
+		if (it == itemPass.bestIndex.end())
+		{
+			itemPass.bestIndex[key] = itemPass.best.size();
+			itemPass.best.push_back({u.id, o});
+			continue;
+		}
+		auto &b = itemPass.best[it->second];
+		if (o.value > b.second.value ||
+		    (o.value == b.second.value && randBoundsInclusive(state.rng, 0, 1) == 0))
+		{
+			b = {u.id, o};
+		}
+	}
+}
+
+bool BattleAIOriginal::valueItem(GameState &state, BattleUnit &u, ItemOption &o)
+{
+	using Type = AEquipmentType::Type;
+	auto org = u.owner;
+	const auto here = tileOf(u);
+	auto &e = *o.item;
+	const Vec3<int> where = o.ground   ? Vec3<int>(o.ground->position)
+	                        : o.holder ? tileOf(*o.holder)
+	                                   : here;
+	const float dist = (float)itemDistance(here, where);
+	float v = 1000.0f;
+	if (o.enemy)
+	{
+		// Go for near, recently seen enemies whose weapons do little to this unit
+		auto &m = memoryOf(org, *o.holder);
+		const int target = targetClass(u);
+		float s = 0;
+		int parts = 0;
+		for (auto part : BODY_PARTS)
+		{
+			parts++;
+			for (auto &w : m.weapons)
+			{
+				if (w)
+				{
+					s += tableEntry(state, 1, w, armourClass(u, part), target);
+				}
+			}
+		}
+		v = 256000.0f / dist / dist * 20.0f / ((float)(now - m.lastSeen) + 20.0f) * (parts + 1) /
+		    (s + parts + 1);
+	}
+	else if (!o.mine)
+	{
+		v = 256000.0f / dist / dist;
+		if (o.holder && o.holder->isConscious() &&
+		    (e.type->type == Type::Weapon || e.type->type == Type::Ammo) &&
+		    u.hasLineToUnit(state.current_battle->units.at(o.holder.id), true))
+		{
+			v = 1000.0f;
+		}
+		if (units[u.id].individual && !within(here, where))
+		{
+			v /= 2;
+		}
+	}
+	if (!o.mine)
+	{
+		// Room for it
+		const int space = 38 - spaceInUse(u);
+		const int size = e.type->equipscreen_size.x * e.type->equipscreen_size.y;
+		if (space <= 0 || size > space)
+		{
+			return false;
+		}
+		v = v * (float)(space * space - size * size) / (float)(space * space + size * size);
+	}
+
+	// What the unit carries
+	auto &carried = u.agent->equipment;
+	auto roundsOf = [&](const StateRef<AEquipmentType> &clip)
+	{
+		int r = 0;
+		for (auto &c : carried)
+		{
+			if (c->type == clip)
+			{
+				r += c->ammo;
+			}
+		}
+		return r;
+	};
+	auto gunsUsing = [&](const StateRef<AEquipmentType> &clip)
+	{
+		int w = 0;
+		for (auto &c : carried)
+		{
+			if (c->type->type == Type::Weapon && c->type->ammo_types.count(clip))
+			{
+				w++;
+			}
+		}
+		return w;
+	};
+	auto hasType = [&](Type t)
+	{
+		for (auto &c : carried)
+		{
+			if (c->type->type == t)
+			{
+				return true;
+			}
+		}
+		return false;
+	};
+	auto targetAdjust = [&](const AEquipmentType &p, float value, bool &hasTarget, Vec3<int> &point)
+	{
+		int t = 0;
+		hasTarget = false;
+		if (!bestTarget(state, u, p, t, point))
+		{
+			return value - 1.0f;
+		}
+		if (t < 0)
+		{
+			return value * 1000.0f / (1000.0f - t);
+		}
+		hasTarget = true;
+		return value * (3.0f * t + 1000.0f) / (t + 1000.0f);
+	};
+
+	switch (e.type->type)
+	{
+		case Type::Weapon:
+		{
+			const bool builtIn = e.type->ammo_types.empty();
+			if (!builtIn && !e.payloadType)
+			{
+				return false;
+			}
+			std::vector<StateRef<AEquipmentType>> kinds;
+			if (builtIn)
+			{
+				kinds.push_back(e.type);
+			}
+			else
+			{
+				for (auto &a : e.type->ammo_types)
+				{
+					if (kinds.size() < 3)
+					{
+						kinds.push_back(a);
+					}
+				}
+			}
+			auto target = u.targetUnit ? u.targetUnit : u.focusUnit;
+			bool any = false;
+			float best = 0;
+			for (auto &p : kinds)
+			{
+				float vk = v;
+				if (!target || !active(*target))
+				{
+					if (p->range < 120)
+					{
+						vk = vk * p->range / 120.0f;
+					}
+				}
+				else
+				{
+					const auto dv = tileOf(*target) - here;
+					const float dd =
+					    std::sqrt(576.0f * (dv.x * dv.x + dv.y * dv.y) + 1600.0f * dv.z * dv.z);
+					if (p->range < dd)
+					{
+						vk = vk * p->range / dd;
+					}
+					const int error = std::max(1, 100 - e.getAccuracy(u.current_body_state,
+					                                                  u.current_movement_state,
+					                                                  u.fire_aiming_mode));
+					vk = 2.0f * vk / (dd * error / 24000.0f + 1.0f);
+				}
+				const bool loaded = builtIn || e.payloadType == p;
+				const int r = builtIn ? 0 : roundsOf(p);
+				const int full = std::max(1, p->max_ammo);
+				const int inGun = loaded ? e.ammo : 0;
+				const int w = builtIn ? 1 : gunsUsing(p);
+				if (loaded && o.mine)
+				{
+					vk = vk * (2.0f * inGun + r + full) / (float)(r + full);
+				}
+				else if (!o.mine)
+				{
+					vk = vk * (2.0f * r + 1) / (r + 1.0f) + 1.0f;
+				}
+				if ((o.mine && w == 0) || (!o.mine && w < 2))
+				{
+					const int r2 = r + 2 * inGun;
+					vk = vk * (4.0f * r2 + 5.0f * full) / (float)(r2 + 2 * full);
+				}
+				bool hasTarget = false;
+				Vec3<int> point;
+				if (payloadKind(*p) == PayloadKind::Explosive)
+				{
+					vk = targetAdjust(*p, vk, hasTarget, point);
+				}
+				vk *= payloadQuality(state, *p);
+				if (!any || vk > best)
+				{
+					any = true;
+					best = vk;
+					o.hasTarget = hasTarget && loaded;
+					o.target = point;
+					// The fullest clip of this ammo, unless no fuller than what is loaded
+					o.clip = nullptr;
+					for (auto &c : carried)
+					{
+						if (!builtIn && c->type == p && (!o.clip || c->ammo > o.clip->ammo))
+						{
+							o.clip = c;
+						}
+					}
+					if (o.clip && loaded && o.clip->ammo <= e.ammo)
+					{
+						o.clip = nullptr;
+					}
+				}
+			}
+			v = best;
+			break;
+		}
+		case Type::Grenade:
+		{
+			if (e.primed)
+			{
+				return false;
+			}
+			int n = 0;
+			for (auto &c : carried)
+			{
+				n += c->type == e.type ? 1 : 0;
+			}
+			v = o.mine ? v * (n + 1) / (n + 2.0f) : v / (n + 2.0f);
+			int t = 0;
+			Vec3<int> point;
+			if (bestTarget(state, u, *e.type, t, point) && t > 0)
+			{
+				v = 24.0f * v * t / (t + 1000.0f);
+				o.hasTarget = true;
+				o.target = point;
+			}
+			else
+			{
+				// Nothing to throw at: a carried grenade stays where it is
+				if (o.mine)
+				{
+					return false;
+				}
+				const float power = payloadPower(*e.type);
+				v = 128.0f * v * power / (power + 2000.0f);
+			}
+			v *= payloadQuality(state, *e.type);
+			break;
+		}
+		case Type::Ammo:
+		{
+			if (gunsUsing(e.type) == 0)
+			{
+				return false;
+			}
+			const int r = roundsOf(e.type);
+			v = o.mine ? 15.0f * r * v / (r - e.ammo + 1.0f) + 1.0f
+			           : 15.0f * (e.ammo + r) * v / (r + 1.0f);
+			if (payloadKind(*e.type) == PayloadKind::Explosive)
+			{
+				bool hasTarget = false;
+				Vec3<int> point;
+				v = targetAdjust(*e.type, v, hasTarget, point);
+			}
+			v *= payloadQuality(state, *e.type);
+			break;
+		}
+		case Type::MindShield:
+		case Type::DisruptorShield:
+		case Type::CloakingField:
+			// Picked up or taken from a squad member when the unit has none
+			if (o.mine || o.enemy || hasType(e.type->type))
+			{
+				return false;
+			}
+			v *= 12;
+			break;
+		case Type::MindBender:
+		{
+			v *= 24;
+			StateRef<BattleUnit> target;
+			PsiStatus status = PsiStatus::NotEngaged;
+			const float option = psiOption(state, u, *e.type, target, status);
+			if (option > 0)
+			{
+				v = v * option / (option + 500.0f);
+			}
+			else if (hasType(Type::MindBender))
+			{
+				return false;
+			}
+			break;
+		}
+		case Type::Teleporter:
+		{
+			if (!u.canMove())
+			{
+				return false;
+			}
+			// Share of the organisation's units that carry one
+			int all = 0, with = 0;
+			for (auto &w : state.current_battle->units)
+			{
+				if (w.second->owner == org && active(*w.second))
+				{
+					all++;
+					for (auto &c : w.second->agent->equipment)
+					{
+						if (c->type->type == Type::Teleporter)
+						{
+							with++;
+							break;
+						}
+					}
+				}
+			}
+			const float share = all > 0 ? 100.0f * with / all : 0.0f;
+			if (!o.mine)
+			{
+				if (hasType(Type::Teleporter))
+				{
+					return false;
+				}
+				v = 24.0f * v * (share + 100.0f) / 200.0f;
+			}
+			else
+			{
+				auto &d = units[u.id];
+				const auto &order = d.unitOrder.action != 0 ? d.unitOrder : d.squadOrder;
+				float t = order.hasTarget ? (float)travelTime(u, order.target) : 0.0f;
+				if (d.individual)
+				{
+					t *= 2;
+				}
+				v = share * (24.0f * v * t / (t + 200.0f)) / 100.0f;
+			}
+			break;
+		}
+		case Type::MotionScanner:
+		case Type::MediKit:
+			// Only the player's units pick these up
+			return false;
+		case Type::Armor:
+		case Type::Brainsucker:
+		case Type::Popper:
+		case Type::Spawner:
+			return false;
+		default:
+			// Loot: picked up only
+			if (o.mine || o.enemy || o.holder)
+			{
+				return false;
+			}
+			v = 16.0f * v / 3.0f;
+			break;
+	}
+	o.value = v;
+	return true;
+}
+
+void BattleAIOriginal::resumeOrder(GameState &state, BattleUnit &u)
+{
+	auto &d = units[u.id];
+	auto &o = d.unitOrder.action != 0 ? d.unitOrder : d.squadOrder;
+	if (o.action != 0 && o.hasTarget && tileOf(u) != o.target && u.canMove())
+	{
+		u.setMission(state, BattleUnitMission::gotoLocation(u, o.target));
+	}
+}
+
+void BattleAIOriginal::actOnItem(GameState &state, BattleUnit &u, const ItemOption &o)
+{
+	auto &battle = *state.current_battle;
+	if (!o.item || u.isAttacking() || u.isThrowing())
+	{
+		return;
+	}
+	auto &e = o.item;
+	using Type = AEquipmentType::Type;
+	if (o.mine || o.enemy)
+	{
+		units[u.id].fetching = false;
+	}
+	if (o.enemy)
+	{
+		// The item is in an enemy's hand: attack the enemy
+		auto it = battle.units.find(o.holder.id);
+		if (it == battle.units.end() || !active(*it->second) || e->ownerAgent != it->second->agent)
+		{
+			return;
+		}
+		const auto status = u.canAttackUnit(state, it->second);
+		if (status != WeaponStatus::NotFiring && u.startAttacking(state, o.holder, status))
+		{
+			itemActions++;
+		}
+		return;
+	}
+	if (o.mine)
+	{
+		if (e->ownerAgent != u.agent)
+		{
+			return;
+		}
+		if (e->type->type == Type::Ammo)
+		{
+			// Into a gun in hand that takes it and holds fewer rounds
+			for (auto &g : {u.agent->rightHandItem, u.agent->leftHandItem})
+			{
+				if (g && g->type->type == Type::Weapon && g->type->ammo_types.count(e->type) &&
+				    (g->payloadType != e->type || g->ammo < e->ammo))
+				{
+					g->loadAmmo(state, e);
+					itemActions++;
+					return;
+				}
+			}
+			return;
+		}
+		if (!inHand(*e))
+		{
+			// Into a free hand, or in place of the right hand's item
+			auto slot = EquipmentSlotType::RightHand;
+			if (u.agent->rightHandItem && !u.agent->leftHandItem && !e->type->two_handed)
+			{
+				slot = EquipmentSlotType::LeftHand;
+			}
+			UnitAIHelper::ensureItemInSlot(state, e, slot);
+			itemActions++;
+			return;
+		}
+		if (o.clip && e->type->type == Type::Weapon && o.clip->ownerAgent == u.agent)
+		{
+			e->loadAmmo(state, o.clip);
+			itemActions++;
+			return;
+		}
+		if (!o.hasTarget)
+		{
+			return;
+		}
+		if (e->type->type == Type::Grenade)
+		{
+			if (e->getCanThrow(u, o.target) &&
+			    u.setMission(state, BattleUnitMission::throwItem(u, e, o.target)))
+			{
+				e->prime(e->getPayloadType()->trigger_type != TriggerType::Boomeroid, 0, 12.0f);
+				itemActions++;
+			}
+		}
+		else if (e->type->type == Type::Weapon && e->canFire(state))
+		{
+			const auto status = e == u.agent->rightHandItem ? WeaponStatus::FiringRightHand
+			                                                : WeaponStatus::FiringLeftHand;
+			if (u.startAttacking(state, o.target, status))
+			{
+				itemActions++;
+			}
+		}
+		return;
+	}
+	// Somewhere else: walk to it, take it when within reach
+	sp<BattleUnit> holder;
+	if (o.holder)
+	{
+		auto it = battle.units.find(o.holder.id);
+		if (it == battle.units.end() || e->ownerAgent != it->second->agent)
+		{
+			return;
+		}
+		holder = it->second;
+	}
+	else if (!o.ground || e->ownerItem.lock() != o.ground || !o.ground->tileObject || e->primed)
+	{
+		return;
+	}
+	const Vec3<int> where = holder ? tileOf(*holder) : Vec3<int>(o.ground->position);
+	auto &d = units[u.id];
+	if (!within(tileOf(u), where))
+	{
+		// Already on its way there
+		if (d.fetching && d.fetchTarget == where && !u.missions.empty())
+		{
+			return;
+		}
+		if (u.canMove())
+		{
+			d.fetching = true;
+			d.fetchTarget = where;
+			u.setMission(state, BattleUnitMission::gotoLocation(u, where));
+			itemActions++;
+		}
+		return;
+	}
+	// A free hand, else any free place
+	bool hand = true;
+	auto slot = EquipmentSlotType::RightHand;
+	if (u.agent->rightHandItem)
+	{
+		slot = EquipmentSlotType::LeftHand;
+		hand = !u.agent->leftHandItem;
+	}
+	Vec2<int> place = {-1, -1};
+	if (!hand)
+	{
+		for (auto &s : u.agent->type->equipment_layout->slots)
+		{
+			if (u.agent->canAddEquipment(s.bounds.p0, e->type))
+			{
+				place = s.bounds.p0;
+				break;
+			}
+		}
+		if (place.x < 0)
+		{
+			return;
+		}
+	}
+	if (battle.mode == Battle::Mode::TurnBased && !u.spendTU(state, u.getPickupCost()))
+	{
+		return;
+	}
+	if (holder)
+	{
+		holder->agent->removeEquipment(state, e);
+	}
+	if (hand)
+	{
+		u.agent->addEquipment(state, e, slot);
+	}
+	else
+	{
+		u.agent->addEquipment(state, place, e);
+	}
+	if (o.ground)
+	{
+		o.ground->die(state, false, false);
+	}
+	itemActions++;
+	d.fetching = false;
+	resumeOrder(state, u);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Psionic layer (spec 8)
+
+float BattleAIOriginal::psiOption(GameState &state, BattleUnit &u, const AEquipmentType &bender,
+                                  StateRef<BattleUnit> &target, PsiStatus &status)
+{
+	auto &battle = *state.current_battle;
+	auto org = u.owner;
+	const float energy = (float)u.agent->modified_stats.psi_energy;
+	if (energy <= 0)
+	{
+		return 0.0f;
+	}
+	// Control, stun and panic, with their cost and upkeep (table 0x1C6F20), in random order
+	struct Attack
+	{
+		PsiStatus status;
+		int cost, upkeep;
+	};
+	std::array<Attack, 3> attacks = {
+	    {{PsiStatus::Control, 32, 4}, {PsiStatus::Stun, 16, 5}, {PsiStatus::Panic, 10, 3}}};
+	for (int i = 2; i > 0; i--)
+	{
+		std::swap(attacks[i], attacks[randBoundsInclusive(state.rng, 0, i)]);
+	}
+	StateRef<AEquipmentType> benderRef = {&state, bender.id};
+	float best = 0.0f;
+	for (auto &e : battle.units)
+	{
+		auto &v = *e.second;
+		if (!active(v) || v.moraleState != MoraleState::Normal || !isThreat(org, v) ||
+		    memoryOf(org, v).seenUntil < now)
+		{
+			continue;
+		}
+		StateRef<BattleUnit> ref = {&state, v.id};
+		// The target's weapons against itself (victim side) and against this unit (attacker side)
+		const auto weapons = memoryOf(org, v).weapons;
+		float a = 0, s = 0;
+		for (auto part : BODY_PARTS)
+		{
+			for (auto &w : weapons)
+			{
+				if (w)
+				{
+					a += tableEntry(state, 2, w, armourClass(v, part), targetClass(v));
+					s += tableEntry(state, 1, w, armourClass(u, part), targetClass(u));
+				}
+			}
+		}
+		for (auto &at : attacks)
+		{
+			float value = 1000.0f;
+			if (u.psiTarget != ref || u.psiStatus != at.status)
+			{
+				const int chance = u.getPsiChanceForEquipment(ref, at.status, benderRef);
+				value = std::max(0.0f, energy - at.cost) * 1000.0f / energy * chance / 100.0f;
+			}
+			value = value * std::max(0.0f, energy - at.upkeep) / energy;
+			switch (at.status)
+			{
+				case PsiStatus::Control:
+					value = 4.0f * value * (a + s) / (a + s + 400.0f);
+					break;
+				case PsiStatus::Stun:
+					value = 2.0f * value * s / (s + 200.0f);
+					break;
+				case PsiStatus::Panic:
+					value = 100.0f * value / (s + 200.0f);
+					break;
+				default:
+					value = 0;
+					break;
+			}
+			if (value > best)
+			{
+				best = value;
+				target = ref;
+				status = at.status;
+			}
+		}
+	}
+	return best;
+}
+
+void BattleAIOriginal::psiStep(GameState &state)
+{
+	auto &battle = *state.current_battle;
+	std::vector<sp<BattleUnit>> candidates;
+	for (auto &u : battle.units)
+	{
+		if (controls(u.second->owner) && active(*u.second) &&
+		    u.second->moraleState == MoraleState::Normal &&
+		    (battle.mode == Battle::Mode::RealTime ||
+		     u.second->owner == battle.currentActiveOrganisation))
+		{
+			candidates.push_back(u.second);
+		}
+	}
+	if (candidates.empty())
+	{
+		return;
+	}
+	psiCycle = (psiCycle + 1) % candidates.size();
+	auto &u = *candidates[psiCycle];
+	sp<AEquipment> bender;
+	for (auto &e : {u.agent->rightHandItem, u.agent->leftHandItem})
+	{
+		if (e && e->type->type == AEquipmentType::Type::MindBender)
+		{
+			bender = e;
+			break;
+		}
+	}
+	if (!bender || u.isAttacking())
+	{
+		return;
+	}
+	StateRef<BattleUnit> target;
+	PsiStatus status = PsiStatus::NotEngaged;
+	if (psiOption(state, u, *bender->type, target, status) <= 0 || !target)
+	{
+		return;
+	}
+	if (u.psiStatus == status && u.psiTarget == target)
+	{
+		return;
+	}
+	if (u.psiStatus != PsiStatus::NotEngaged)
+	{
+		u.stopAttackPsi(state);
+	}
+	if (u.startAttackPsi(state, target, status, bender->type))
+	{
+		psiAttacks++;
 	}
 }
 
