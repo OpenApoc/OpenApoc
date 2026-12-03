@@ -2334,6 +2334,11 @@ const char *const NO_ITEM_KINDS[] = {"AGENTTYPE_BRAINSUCKER",
 
 bool usesItems(const BattleUnit &u)
 {
+	// Units without an inventory (civilians) have no slot to hold an item in
+	if (!u.agent->type->inventory)
+	{
+		return false;
+	}
 	for (auto id : NO_ITEM_KINDS)
 	{
 		if (isType(u, id))
@@ -3316,28 +3321,22 @@ void BattleAIOriginal::actOnItem(GameState &state, BattleUnit &u, const ItemOpti
 		return;
 	}
 	// A free hand, else any free place
-	bool hand = true;
-	auto slot = EquipmentSlotType::RightHand;
-	if (u.agent->rightHandItem)
-	{
-		slot = EquipmentSlotType::LeftHand;
-		hand = !u.agent->leftHandItem;
-	}
 	Vec2<int> place = {-1, -1};
-	if (!hand)
+	if (!u.agent->rightHandItem)
 	{
-		for (auto &s : u.agent->type->equipment_layout->slots)
-		{
-			if (u.agent->canAddEquipment(s.bounds.p0, e->type))
-			{
-				place = s.bounds.p0;
-				break;
-			}
-		}
-		if (place.x < 0)
-		{
-			return;
-		}
+		place = u.agent->findFirstSlotByType(EquipmentSlotType::RightHand, e->type);
+	}
+	else if (!u.agent->leftHandItem)
+	{
+		place = u.agent->findFirstSlotByType(EquipmentSlotType::LeftHand, e->type);
+	}
+	if (place.x < 0)
+	{
+		place = u.agent->findFirstSlot(e->type);
+	}
+	if (place.x < 0)
+	{
+		return;
 	}
 	if (battle.mode == Battle::Mode::TurnBased && !u.spendTU(state, u.getPickupCost()))
 	{
@@ -3347,14 +3346,7 @@ void BattleAIOriginal::actOnItem(GameState &state, BattleUnit &u, const ItemOpti
 	{
 		holder->agent->removeEquipment(state, e);
 	}
-	if (hand)
-	{
-		u.agent->addEquipment(state, e, slot);
-	}
-	else
-	{
-		u.agent->addEquipment(state, place, e);
-	}
+	u.agent->addEquipment(state, place, e);
 	if (o.ground)
 	{
 		o.ground->die(state, false, false);
