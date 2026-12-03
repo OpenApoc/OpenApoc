@@ -3452,13 +3452,16 @@ float BattleAIOriginal::psiOption(GameState &state, BattleUnit &u, const AEquipm
 void BattleAIOriginal::psiStep(GameState &state)
 {
 	auto &battle = *state.current_battle;
+	// The original runs this layer in real time only (spec section 2)
+	if (battle.mode != Battle::Mode::RealTime)
+	{
+		return;
+	}
 	std::vector<sp<BattleUnit>> candidates;
 	for (auto &u : battle.units)
 	{
 		if (controls(u.second->owner) && active(*u.second) &&
-		    u.second->moraleState == MoraleState::Normal &&
-		    (battle.mode == Battle::Mode::RealTime ||
-		     u.second->owner == battle.currentActiveOrganisation))
+		    u.second->moraleState == MoraleState::Normal)
 		{
 			candidates.push_back(u.second);
 		}
