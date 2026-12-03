@@ -6,6 +6,7 @@
 #include "framework/renderer.h"
 #include "framework/sound.h"
 #include "game/state/battle/battle.h"
+#include <glm/common.hpp>
 
 namespace OpenApoc
 {
@@ -207,7 +208,8 @@ TileViewMode TileView::getViewMode() const { return this->viewMode; }
 
 Vec2<int> TileView::getScreenOffset() const
 {
-	Vec2<float> screenOffset = this->tileToScreenCoords(this->centerPos);
+	// Floor, so whatever sits at the centre position is always drawn on the same pixel
+	Vec2<float> screenOffset = glm::floor(this->tileToScreenCoords(this->centerPos));
 
 	return Vec2<int>{dpySize.x / 2 - screenOffset.x, dpySize.y / 2 - screenOffset.y};
 }

@@ -23,6 +23,7 @@
 #include "game/state/tilemap/tileobject_scenery.h"
 #include "game/state/tilemap/tileobject_vehicle.h"
 #include <algorithm>
+#include <glm/common.hpp>
 
 namespace OpenApoc
 {
@@ -378,7 +379,11 @@ void CityTileView::render()
 							for (size_t obj_id = 0; obj_id < object_count; obj_id++)
 							{
 								auto &obj = tile->drawnObjects[layer][obj_id];
-								Vec2<float> pos = tileToOffsetScreenCoords(obj->getCenter());
+								// Whole pixels, as in the original: a fractional position
+								// makes a moving object hop a pixel back and forth against
+								// the map and its selection brackets
+								Vec2<float> pos =
+								    glm::floor(tileToOffsetScreenCoords(obj->getCenter()));
 								bool visible = true;
 
 								switch (obj->getType())
@@ -541,8 +546,9 @@ void CityTileView::render()
 				{
 					continue;
 				}
-				auto imagePos = (Vec2<int>)(tileToOffsetScreenCoords(obj->getPosition()) -
-				                            obj->type->image_offset);
+				auto imagePos =
+				    (Vec2<int>)glm::floor(glm::floor(tileToOffsetScreenCoords(obj->getPosition())) -
+				                          obj->type->image_offset);
 				Vec2<int> topLeft =
 				    imagePos + Vec2<int>{(int)image->bounds.p0.x - 1, (int)image->bounds.p0.y - 2};
 				Vec2<int> bottomRight =

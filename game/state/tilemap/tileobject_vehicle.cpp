@@ -76,19 +76,19 @@ void TileObjectVehicle::drawStatic(Renderer &r, sp<Vehicle> vehicle, TileTransfo
 				LogError("No image found for vehicle");
 				return;
 			}
+			// Whole pixels, so the sprite and its selection brackets move together
+			Vec2<float> imagePos = glm::floor(screenPosition - vehicle->type->image_offset);
 			if (vehicle->isCloaked())
 			{
-				r.drawTinted(closestImage, screenPosition - vehicle->type->image_offset,
-				             COLOUR_TRANSPARENT);
+				r.drawTinted(closestImage, imagePos, COLOUR_TRANSPARENT);
 			}
 			else if (vehicle->stunTicksRemaining > 0)
 			{
-				r.drawTinted(closestImage, screenPosition - vehicle->type->image_offset,
-				             COLOUR_STUNNED);
+				r.drawTinted(closestImage, imagePos, COLOUR_STUNNED);
 			}
 			else
 			{
-				r.draw(closestImage, screenPosition - vehicle->type->image_offset);
+				r.draw(closestImage, imagePos);
 			}
 			break;
 		}
