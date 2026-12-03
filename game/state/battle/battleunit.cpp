@@ -3186,6 +3186,14 @@ void BattleUnit::updateMovementJumping(GameState &state, unsigned int &moveTicks
 		Vec3<float> targetVector = goalPosition - position;
 		Vec3<float> targetVectorXY = {targetVector.x, targetVector.y, 0.0f};
 		float distance = glm::length(targetVectorXY);
+		// Nothing to jump across: a new order given on landing can leave the goal where the
+		// unit stands, and the jump velocity would be NaN
+		if (distance == 0.0f)
+		{
+			launched = false;
+			getNewGoal(state);
+			return;
+		}
 		float velocityXY;
 		float velocityZ;
 		calculateVelocityForJump(distance, position.z - goalPosition.z, velocityXY, velocityZ,
