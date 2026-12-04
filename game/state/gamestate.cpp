@@ -164,6 +164,27 @@ void GameState::initState()
 				}
 			}
 		}
+		// The original's structure total of each intact building (spec section 4)
+		for (auto &b : city->buildings)
+		{
+			b->originalStructure = 0;
+		}
+		for (auto &t : city->initial_tiles)
+		{
+			if (t.first.z >= 10 || t.second->tile_type != SceneryTileType::TileType::General)
+			{
+				continue;
+			}
+			Vec2<int> pos2d{t.first.x, t.first.y};
+			for (auto &b : city->buildings)
+			{
+				if (b->bounds.within(pos2d))
+				{
+					b->originalStructure += t.second->value;
+					break;
+				}
+			}
+		}
 	}
 	for (auto &c : this->cities)
 	{
@@ -543,8 +564,6 @@ void GameState::startGame()
 	// Setup orgs
 	for (auto &pair : this->organisations)
 	{
-		pair.second->ticksTakeOverAttemptAccumulated =
-		    randBoundsExclusive(rng, (unsigned)0, TICKS_PER_TAKEOVER_ATTEMPT);
 		// Initial relationship randomiser
 		// Not for player or civilians
 		if (pair.first == player.id || pair.first == civilian.id)
@@ -594,15 +613,6 @@ void GameState::startGame()
 		}
 	}
 
-	// Setup buildings
-	for (auto &pair : this->cities)
-	{
-		for (auto &b : pair.second->buildings)
-		{
-			b->ticksDetectionAttemptAccumulated =
-			    randBoundsExclusive(rng, (unsigned)0, TICKS_PER_DETECTION_ATTEMPT[difficulty]);
-		}
-	}
 	// Setup scenery
 	for (auto &pair : this->cities)
 	{
@@ -620,34 +630,11 @@ void GameState::startGame()
 		}
 	}
 
-	// Add aliens into random building
-	int counter = 0;
-	int giveUpCount = 100;
-	auto buildingIt = this->cities["CITYMAP_HUMAN"]->buildings.begin();
-	do
-	{
-		int buildID =
-		    randBoundsExclusive(rng, 0, (int)this->cities["CITYMAP_HUMAN"]->buildings.size());
-		buildingIt = this->cities["CITYMAP_HUMAN"]->buildings.begin();
-		for (int i = 0; i < buildID; i++)
-		{
-			buildingIt++;
-		}
-		counter++;
-	} while ((*buildingIt)->owner->current_relations[player] < 0 || counter >= giveUpCount);
-
-	for (auto &l : initial_aliens.at(difficulty))
-	{
-		(*buildingIt)->current_crew[l.first] = randBoundsExclusive(rng, l.second.x, l.second.y);
-	}
-	(*buildingIt)->initialInfiltration = true;
-
 	gameTime = GameTime::midday();
 
 	updateEndOfWeek(true);
 
 	newGame = true;
-	firstDetection = true;
 	nextInvasion = gameTime.getTicks() + 10 * TICKS_PER_HOUR +
 	               randBoundsInclusive(rng, 0, (int)(2 * TICKS_PER_HOUR));
 }
@@ -663,7 +650,7 @@ void GameState::fillPlayerStartingProperty()
 	std::vector<sp<Building>> buildingsWithBases;
 	for (auto &b : humanCity->buildings)
 	{
-		if (b->base_layout && !b->initialInfiltration)
+		if (b->base_layout)
 			buildingsWithBases.push_back(b.getSp());
 	}
 
@@ -788,6 +775,46 @@ void GameState::fillPlayerStartingProperty()
 
 	Vec2<int> buildingCenter = (bldBounds.p0 + bldBounds.p1) / 2;
 	bld->city->cityViewScreenCenter = {buildingCenter.x, buildingCenter.y, 1.0f};
+
+	// The original seeds the first infested building right after placing the first base
+	seedFirstAliens();
+}
+
+// The original's new game seeds one building with brainsuckers and anthropods: a random
+// building whose owner's relation to X-COM is not negative gets 1..difficulty/2+2
+// brainsuckers and 1..difficulty/2+3 anthropods (doc/first-infestation-spec.md section 1).
+// This building is the first mission.
+void GameState::seedFirstAliens()
+{
+	auto city = cities["CITYMAP_HUMAN"];
+	std::vector<sp<Building>> buildings;
+	for (auto &b : city->buildings)
+	{
+		buildings.push_back(b.getSp());
+	}
+	if (buildings.empty())
+	{
+		return;
+	}
+	sp<Building> target;
+	for (int attempt = 0; attempt < 1000 && !target; attempt++)
+	{
+		auto b = buildings[randBoundsExclusive(rng, 0, (int)buildings.size())];
+		if (b->owner->getRelationTo(getPlayer()) >= 0.0f)
+		{
+			target = b;
+		}
+	}
+	if (!target)
+	{
+		LogError("No building to seed the first aliens into");
+		return;
+	}
+	target->current_crew[{this, "AGENTTYPE_BRAINSUCKER"}] =
+	    randBoundsInclusive(rng, 0, difficulty / 2 + 1) + 1;
+	target->current_crew[{this, "AGENTTYPE_ANTHROPOD"}] =
+	    randBoundsInclusive(rng, 0, difficulty / 2 + 2) + 1;
+	LogInfo("First aliens seeded into {0}", target->name);
 }
 
 void GameState::invasion()
@@ -798,8 +825,10 @@ void GameState::invasion()
 		nextInvasion += TICKS_PER_MINUTE;
 		return;
 	}
+	// 24 h + random(2820) minutes + random(3600) seconds (doc/first-infestation-spec.md 3)
 	nextInvasion = gameTime.getTicks() + 24 * TICKS_PER_HOUR +
-	               randBoundsInclusive(rng, 0, (int)(72 * TICKS_PER_HOUR));
+	               randBoundsInclusive(rng, 0, 2820) * TICKS_PER_MINUTE +
+	               randBoundsInclusive(rng, 0, 3600) * TICKS_PER_SECOND;
 
 	auto invadingCity = StateRef<City>{this, "CITYMAP_ALIEN"};
 	auto invadingOrg = StateRef<Organisation>{this, "ORG_ALIEN"};
@@ -1181,19 +1210,7 @@ void GameState::updateEndOfSecond()
 
 void GameState::updateEndOfFiveMinutes()
 {
-	// TakeOver calculation stops when org is taken over
-	for (auto &o : this->organisations)
-	{
-		if (o.second->takenOver)
-		{
-			continue;
-		}
-		o.second->updateTakeOver(*this, TICKS_PER_MINUTE * 5);
-		if (o.second->takenOver)
-		{
-			break;
-		}
-	}
+	updateTakeOverCheck();
 
 	for (auto &b : current_city->buildings)
 	{
@@ -1250,12 +1267,70 @@ void GameState::updateEndOfFiveMinutes()
 		}
 	}
 
-	// Detection calculation stops when detection happens
-	for (auto &b : current_city->buildings)
+	updateAlienDetection();
+}
+
+void GameState::updateTakeOverCheck()
+{
+	// The original game (doc/first-infestation-spec.md section 8) checks one slot of a 2..61 cycle
+	// every 5 minutes, only in the human city. Slots 2..26 are these organisations, in this order,
+	// so each is checked once every 5 hours.
+	static const std::vector<UString> slotOrganisations = {
+	    "ORG_GOVERNMENT",    "ORG_MEGAPOL",          "ORG_CULT_OF_SIRIUS",  "ORG_MARSEC",
+	    "ORG_SUPERDYNAMICS", "ORG_GENERAL_METRO",    "ORG_CYBERWEB",        "ORG_TRANSTELLAR",
+	    "ORG_SOLMINE",       "ORG_SENSOVISION",      "ORG_LIFETREE",        "ORG_NUTRIVEND",
+	    "ORG_EVONET",        "ORG_SANCTUARY_CLINIC", "ORG_NANOTECH",        "ORG_ENERGEN",
+	    "ORG_SYNTHEMESH",    "ORG_GRAVBALL_LEAGUE",  "ORG_PSYKE",           "ORG_DIABLO",
+	    "ORG_OSIRON",        "ORG_S_E_L_F_",         "ORG_MUTANT_ALLIANCE", "ORG_EXTROPIANS",
+	    "ORG_TECHNOCRATS"};
+	if (current_city != StateRef<City>{this, "CITYMAP_HUMAN"})
 	{
-		bool detected = b->ticksDetectionTimeOut > 0;
-		b->updateDetection(*this, TICKS_PER_MINUTE * 5);
-		if (b->ticksDetectionTimeOut > 0 && !detected)
+		return;
+	}
+	if (takeOverCheckSlot < FIRST_TAKEOVER_SLOT || takeOverCheckSlot > LAST_TAKEOVER_SLOT)
+	{
+		takeOverCheckSlot = FIRST_TAKEOVER_SLOT;
+	}
+	const unsigned index = takeOverCheckSlot - FIRST_TAKEOVER_SLOT;
+	takeOverCheckSlot =
+	    takeOverCheckSlot == LAST_TAKEOVER_SLOT ? FIRST_TAKEOVER_SLOT : takeOverCheckSlot + 1;
+	if (index >= slotOrganisations.size())
+	{
+		return;
+	}
+	auto it = organisations.find(slotOrganisations[index]);
+	if (it != organisations.end() && !it->second->takenOver)
+	{
+		it->second->takeOver(*this);
+	}
+}
+
+void GameState::updateAlienDetection()
+{
+	// The original game's detection (doc/first-infestation-spec.md section 9): only in the human
+	// city, the next buildings in turn, stopping after a detection
+	StateRef<City> humanCity{this, "CITYMAP_HUMAN"};
+	if (current_city != humanCity || humanCity->buildings.empty())
+	{
+		return;
+	}
+	for (auto &b : humanCity->buildings)
+	{
+		b->countDownDetectionTimeOut(TICKS_PER_MINUTE * 5);
+	}
+	auto &buildings = humanCity->buildings;
+	for (int i = 0; i < BUILDINGS_PER_DETECTION_RUN; i++)
+	{
+		if (detectionCursor >= buildings.size())
+		{
+			detectionCursor = 0;
+		}
+		auto &b = buildings[detectionCursor++];
+		if (b->ticksDetectionTimeOut > 0)
+		{
+			continue;
+		}
+		if (b->detect(*this))
 		{
 			break;
 		}

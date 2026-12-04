@@ -74,6 +74,8 @@
     <member>fundingTerminated</member>
     <member>firstDetection</member>
     <member>nextInvasion</member>
+    <member>detectionCursor</member>
+    <member>takeOverCheckSlot</member>
   </object>
   <object external="true">
     <name>BattleMapTileset</name>
@@ -266,6 +268,7 @@
     <member>teleportTicksAccumulated</member>
     <member>equipment</member>
     <member>destroyAfterBattle</member>
+    <member>difficultyScaled</member>
     <member>hiredOn</member>
     <member>killCount</member>
     <member>missionCount</member>
@@ -691,6 +694,7 @@
     <member>id</member>
     <member>chunk_size</member>
     <member>max_battle_size</member>
+    <member>sizes_by_unit_count</member>
     <member>allow_entrance</member>
     <member>allow_exit</member>
     <member>entrance_level_min</member>
@@ -1084,6 +1088,7 @@
     <member>prestige</member>
     <member>infiltrationSpeed</member>
     <member>detectionWeight</member>
+    <member>civilianPercent</member>
     <member>ufopaedia_entry</member>
   </object>
   <object>

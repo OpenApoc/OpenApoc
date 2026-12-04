@@ -151,7 +151,18 @@ void BuildingScreen::eventOccurred(Event *e)
 							break;
 						}
 					}
-					if (!foundAlien)
+					// The original still fights when the owner and X-COM are hostile, because
+					// guards are present (doc/first-infestation-spec.md section 7)
+					const bool guardsPresent =
+					    building->owner != state->getPlayer() &&
+					    (building->owner->getRelationTo(state->getPlayer()) <= -50.0f ||
+					     state->getPlayer()->getRelationTo(building->owner) <= -50.0f);
+					if (!foundAlien && guardsPresent)
+					{
+						building->owner->adjustRelationTo(*state, state->getPlayer(),
+						                                  -5 - state->difficulty);
+					}
+					if (!foundAlien && !guardsPresent)
 					{
 						UString message = tr("You have not found any Aliens in this building.");
 						if (building->owner != state->getPlayer())

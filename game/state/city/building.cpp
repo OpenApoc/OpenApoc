@@ -9,6 +9,7 @@
 #include "game/state/city/vehiclemission.h"
 #include "game/state/gameevent.h"
 #include "game/state/gamestate.h"
+#include "game/state/rules/agenttype.h"
 #include "game/state/rules/city/scenerytiletype.h"
 #include "game/state/shared/organisation.h"
 
@@ -134,28 +135,44 @@ unsigned Building::countActiveTiles() const
 	return relevantTiles;
 }
 
-void Building::updateDetection(GameState &state, unsigned int ticks)
+int Building::currentStructure() const
 {
-	if (ticksDetectionTimeOut > 0)
+	int structure = 0;
+	for (int z = 0; z < std::min(10, city->map->size.z); z++)
 	{
-		if (ticksDetectionTimeOut < ticks)
+		for (int y = bounds.p0.y; y < bounds.p1.y; y++)
 		{
-			ticksDetectionTimeOut = 0;
+			for (int x = bounds.p0.x; x < bounds.p1.x; x++)
+			{
+				const auto tile = city->map->getTile(x, y, z);
+				if (tile && tile->presentScenery &&
+				    tile->presentScenery->type->tile_type == SceneryTileType::TileType::General)
+				{
+					structure += tile->presentScenery->type->value;
+				}
+			}
 		}
-		else
-		{
-			ticksDetectionTimeOut -= ticks;
-		}
-		return;
 	}
-	detected = false;
-	ticksDetectionAttemptAccumulated += ticks;
-	while (ticksDetectionAttemptAccumulated >= TICKS_PER_DETECTION_ATTEMPT[state.difficulty])
-	{
-		ticksDetectionAttemptAccumulated -= TICKS_PER_DETECTION_ATTEMPT[state.difficulty];
-		detect(state, state.firstDetection || owner == state.getPlayer());
-	}
+	return structure;
 }
+
+Vec2<int> Building::getOriginalCentre() const
+{
+	// bounds.p1 is exclusive
+	return {bounds.p0.x + (bounds.p1.x - 1 - bounds.p0.x) / 2,
+	        bounds.p0.y + (bounds.p1.y - 1 - bounds.p0.y) / 2};
+}
+
+bool Building::isAtLeastTenPercentIntact() const
+{
+	return currentStructure() * 10 >= originalStructure;
+}
+
+void Building::countDownDetectionTimeOut(unsigned int ticks)
+{
+	ticksDetectionTimeOut = ticksDetectionTimeOut > ticks ? ticksDetectionTimeOut - ticks : 0;
+}
+
 void Building::updateCargo(GameState &state)
 {
 	StateRef<Building> thisRef = {&state, getId(state, shared_from_this())};
@@ -745,103 +762,85 @@ void Building::updateCargo(GameState &state)
 	}
 }
 
-void Building::detect(GameState &state, bool forced)
+int Building::getDetectionValue(GameState &state) const
 {
-	if (ticksDetectionTimeOut > 0)
+	int value = 0;
+	for (auto &c : current_crew)
 	{
-		return;
+		value += c.second * c.first->detectionWeight;
 	}
-	if (!forced)
+	// Day-one boost: before 16:00 on the first day
+	if (state.gameTime.getDay() == 1 && state.gameTime.getHours() < 16)
 	{
-		bool alien_spotted = false;
-		int detectionValue = 0;
-		for (auto &pair : current_crew)
-		{
-			if (pair.second == 0)
-			{
-				continue;
-			}
-			if (randBoundsExclusive(state.rng, 0, 100) < 100 / (pair.second + 1))
-			{
-				alien_spotted = true;
-			}
-			detectionValue += pair.first->detectionWeight * pair.second;
-		}
-		if (!alien_spotted)
-		{
-			return;
-		}
-		detectionValue *= function->detectionWeight - 2 * state.difficulty;
-		detectionValue /= 100;
-		if (owner->isRelatedTo(state.getAliens()) == Organisation::Relation::Allied)
-		{
-			detectionValue /= 2;
-		}
-		if (owner->isRelatedTo(state.getPlayer()) == Organisation::Relation::Hostile)
-		{
-			detectionValue /= 2;
-		}
-		if (owner->takenOver)
-		{
-			detectionValue /= 2;
-		}
-		if (randBoundsExclusive(state.rng, 0, 100) >= detectionValue - 10)
-		{
-			return;
-		}
+		value *= 100;
 	}
-	else
+	value = value * (function->detectionWeight - 2 * state.difficulty) / 100;
+	// Halved once for an owner allied with the aliens, or else hostile to X-COM
+	if (owner->getRelationTo(state.getAliens()) >= 75.0f)
 	{
-		bool alien_spotted = false;
-		for (auto &pair : current_crew)
-		{
-			if (pair.second == 0)
-			{
-				continue;
-			}
-			alien_spotted = true;
-			break;
-		}
-		if (!alien_spotted)
-		{
-			return;
-		}
+		value /= 2;
 	}
-	state.firstDetection = false;
-	ticksDetectionTimeOut = TICKS_DETECTION_TIMEOUT;
-	if (base)
+	else if (owner->getRelationTo(state.getPlayer()) <= -50.0f)
 	{
-		if (!base->building->occupied())
-		{
-			base->die(state, false);
-		}
-		else
-		{
-			fw().pushEvent(
-			    new GameDefenseEvent(GameEventType::DefendTheBase, base, state.getAliens()));
-		}
+		value /= 2;
 	}
-	else
+	if (owner->takenOver)
 	{
-		detected = true;
+		value /= 2;
+	}
+	return value;
+}
 
-		fw().pushEvent(new GameBuildingEvent(GameEventType::AlienSpotted,
-		                                     {&state, Building::getId(state, shared_from_this())}));
+bool Building::detect(GameState &state)
+{
+	// The species reported: the k-th species present takes over the pick if random(100) < 100 / k
+	StateRef<AgentType> reported;
+	int present = 0;
+	for (auto &id : AgentType::getAlienSpeciesOrder())
+	{
+		StateRef<AgentType> species{&state, id};
+		auto it = current_crew.find(species);
+		if (it == current_crew.end() || it->second <= 0)
+		{
+			continue;
+		}
+		present++;
+		if (randBoundsInclusive(state.rng, 0, 100) < 100 / present)
+		{
+			reported = species;
+		}
 	}
+	if (!reported)
+	{
+		return false;
+	}
+	if (randBoundsInclusive(state.rng, 0, 100) >= getDetectionValue(state) - 10)
+	{
+		return false;
+	}
+	ticksDetectionTimeOut = TICKS_DETECTION_TIMEOUT;
+	detected = true;
+	fw().pushEvent(new GameBuildingEvent(GameEventType::AlienSpotted,
+	                                     {&state, Building::getId(state, shared_from_this())}));
+	return true;
 }
 
 void Building::alienGrowth(GameState &state)
 {
-	// Aliens try to move
-	alienMovement(state);
-	// Calculate changes to building's crew
-	std::map<StateRef<AgentType>, int> change_crew;
-	for (auto &pair : current_crew)
+	// Species by species in the original's order, changing the counts in place, so aliens grown
+	// earlier in the pass can grow again later in it (doc/first-infestation-spec.md section 5)
+	for (auto &id : AgentType::getAlienSpeciesOrder())
 	{
-		int growth = 0;
-		for (int i = 0; i < pair.second; i++)
+		StateRef<AgentType> species{&state, id};
+		auto it = current_crew.find(species);
+		if (it == current_crew.end() || it->second <= 0)
 		{
-			if (randBoundsInclusive(state.rng, 0, 100) < pair.first->growthChance)
+			continue;
+		}
+		int growth = 0;
+		for (int i = 0; i < it->second; i++)
+		{
+			if (randBoundsInclusive(state.rng, 0, 100) < species->growthChance)
 			{
 				growth++;
 			}
@@ -850,23 +849,31 @@ void Building::alienGrowth(GameState &state)
 		{
 			continue;
 		}
-		// Growing aliens die
-		change_crew[pair.first] -= growth;
-		// And are replaced with a random one from available options
-		// (or simply die if they don't have any)
-		int rand = randBoundsExclusive(state.rng, 0, 100);
-		for (auto &g : pair.first->growthOptions)
+		// Growing aliens are replaced by what they grow into, or simply leave
+		it->second -= growth;
+		const auto &options = species->growthOptions;
+		if (!options.empty())
 		{
-			if (rand < g.first)
+			// One roll for the whole group; the last option takes whatever is left
+			auto result = options.back().second;
+			if (options.size() > 1)
 			{
-				change_crew[g.second.first] += g.second.second * growth;
-				break;
+				const int roll = randBoundsInclusive(state.rng, 0, 100);
+				for (auto &g : options)
+				{
+					if (roll < g.first)
+					{
+						result = g.second;
+						break;
+					}
+				}
 			}
+			current_crew[result.first] += result.second * growth;
 		}
-		// Additionally, suckers apply infiltration here
-		if (pair.first->growthInfiltration > 0)
+		// Brainsuckers infiltrate the owner
+		if (species->growthInfiltration > 0)
 		{
-			owner->infiltrationValue += growth * pair.first->growthInfiltration *
+			owner->infiltrationValue += growth * species->growthInfiltration *
 			                            function->infiltrationSpeed * owner->infiltrationSpeed;
 			if (owner->infiltrationValue > 200)
 			{
@@ -874,103 +881,113 @@ void Building::alienGrowth(GameState &state)
 			}
 		}
 	}
-	// Apply changes
-	for (auto &pair : change_crew)
+	// Each queenspawn lays an egg after the pass
+	auto queens = current_crew.find({&state, "AGENTTYPE_QUEENSPAWN"});
+	if (queens != current_crew.end() && queens->second > 0)
 	{
-		current_crew[pair.first] += pair.second;
+		current_crew[{&state, "AGENTTYPE_MULTIWORM_EGG"}] += queens->second;
 	}
 	// Disable detection if no aliens are there
 	detected = detected && hasAliens();
 }
 
-void Building::alienMovement(GameState &state)
+StateRef<Building> Building::pickAlienMovementTarget(GameState &state) const
+{
+	// The first 15 other buildings at least 10% intact whose centres are within 14 tiles on both
+	// axes, one of them at random (doc/first-infestation-spec.md section 6)
+	std::vector<StateRef<Building>> candidates;
+	const auto centre = getOriginalCentre();
+	for (auto &b : city->buildings)
+	{
+		if (b == this)
+		{
+			continue;
+		}
+		const auto other = b->getOriginalCentre();
+		if (std::abs(other.x - centre.x) > ALIEN_MOVEMENT_RANGE ||
+		    std::abs(other.y - centre.y) > ALIEN_MOVEMENT_RANGE)
+		{
+			continue;
+		}
+		if (!b->isAtLeastTenPercentIntact())
+		{
+			continue;
+		}
+		candidates.push_back(b);
+		if (candidates.size() >= ALIEN_MOVEMENT_MAX_CANDIDATES)
+		{
+			break;
+		}
+	}
+	if (candidates.empty())
+	{
+		return {};
+	}
+	return candidates[randBoundsInclusive(state.rng, 0, (int)candidates.size() - 1)];
+}
+
+void Building::moveAllAliensAway(GameState &state)
 {
 	if (!hasAliens())
 	{
 		return;
 	}
-	// Run once when crew landed and once every hour after grow
-	// Pick 15 intact buildings within range of 15 tiles (counting from center to center)
-	std::list<StateRef<Building>> neighbours;
-	for (auto &b : city->buildings)
-	{
-		auto distVec = bounds.p0 + bounds.p1 - b->bounds.p0 - b->bounds.p1;
-		distVec /= 2;
-		int distance = std::abs(distVec.x) + std::abs(distVec.y);
-		if (distance > 0 && distance <= 15)
-		{
-			neighbours.emplace_back(b);
-		}
-		if (neighbours.size() >= 15)
-		{
-			break;
-		}
-	}
-	if (neighbours.empty())
+	auto target = pickAlienMovementTarget(state);
+	if (!target)
 	{
 		return;
 	}
-	// Pick one random of them
-	auto bld = pickRandom(state.rng, neighbours);
-	// For every alien calculate move percent as:
-	//   alien's move chance + random 0..30
-	// Calculate amount of moving aliens
-	std::map<StateRef<AgentType>, int> moveAmounts;
-	int totalMoveAmount = 0;
-	for (auto &e : current_crew)
+	for (auto &c : current_crew)
 	{
-		if (e.second == 0)
-		{
-			continue;
-		}
-		int movePercent =
-		    std::min(100, e.first->movementPercent + randBoundsInclusive(state.rng, 0, 30));
-		int moveAmount = e.second * movePercent / 100;
-		if (moveAmount > 0)
-		{
-			moveAmounts[e.first] = moveAmount;
-			totalMoveAmount += moveAmount;
-		}
+		target->current_crew[c.first] += c.second;
 	}
-	if (totalMoveAmount == 0)
+	current_crew.clear();
+}
+
+void Building::alienMovement(GameState &state)
+{
+	// doc/first-infestation-spec.md section 6
+	if (!hasAliens())
 	{
 		return;
 	}
-	// Chance to move is:
-	//   15 + 3 * amount + 20 (if owner is friendly+ to aliens)
-	int friendlyBonus = 0;
-	switch (bld->owner->isRelatedTo(state.getAliens()))
+	// One bonus roll shared by every species
+	const int bonus = randBoundsInclusive(state.rng, 0, 30);
+	std::map<StateRef<AgentType>, int> moving;
+	int total = 0;
+	for (auto &c : current_crew)
 	{
-		case Organisation::Relation::Friendly:
-		case Organisation::Relation::Allied:
-			friendlyBonus = 20;
-			break;
-		default:
-			friendlyBonus = 0;
-			break;
+		const int n = c.second * (c.first->movementPercent + bonus) / 100;
+		if (n > 0)
+		{
+			moving[c.first] = n;
+			total += n;
+		}
 	}
-	bool moving = randBoundsInclusive(state.rng, 0, 100) < 15 + 3 * totalMoveAmount + friendlyBonus;
-	if (!moving)
+	if (total < 3)
 	{
 		return;
 	}
-	for (auto &e : moveAmounts)
+	auto target = pickAlienMovementTarget(state);
+	if (!target)
 	{
-		current_crew[e.first] -= e.second;
-		bld->current_crew[e.first] += e.second;
+		return;
 	}
-	if (bld->base)
+	// Easier to leave a building whose owner the aliens have taken over or are allied with
+	int chance = 15 + 3 * total;
+	if (owner->takenOver || owner->getRelationTo(state.getAliens()) >= 75.0f)
 	{
-		// Destroy base if its empty
-		if (!bld->occupied())
-		{
-			bld->base->die(state, false);
-		}
-		else
-		{
-			fw().pushEvent(
-			    new GameDefenseEvent(GameEventType::DefendTheBase, bld->base, state.getAliens()));
-		}
+		chance += 20;
+	}
+	if (randBoundsInclusive(state.rng, 0, 100) >= chance)
+	{
+		return;
+	}
+	// Into a base building too: that does not start a base defence
+	for (auto &m : moving)
+	{
+		current_crew[m.first] -= m.second;
+		target->current_crew[m.first] += m.second;
 	}
 }
 

@@ -10,13 +10,14 @@
 namespace OpenApoc
 {
 
-// In vanilla, 5 buildings were checked every 5 minutes.
-// This meant on different difficulty levels it took different time to check every building.
-// We round this to nearest 5 and make it decoupled from the amount of buildings
-static const unsigned int TICKS_PER_DETECTION_ATTEMPT[5] = {
-    70 * TICKS_PER_MINUTE, 80 * TICKS_PER_MINUTE, 85 * TICKS_PER_MINUTE, 95 * TICKS_PER_MINUTE,
-    110 * TICKS_PER_MINUTE};
+// After a detection a building is not examined again for this long
 static const unsigned int TICKS_DETECTION_TIMEOUT = 6 * TICKS_PER_HOUR;
+// Buildings examined for aliens every 5 minutes
+static const int BUILDINGS_PER_DETECTION_RUN = 5;
+// Aliens move to buildings whose centre is at most this many tiles away on each axis
+static const int ALIEN_MOVEMENT_RANGE = 14;
+// and choose among at most this many of them
+static const size_t ALIEN_MOVEMENT_MAX_CANDIDATES = 15;
 // How frequently building attack events are emitted
 static const unsigned int TICKS_ATTACK_EVENT_TIMEOUT = TICKS_PER_HOUR;
 
@@ -45,6 +46,8 @@ class BuildingFunction : public StateObject<BuildingFunction>
 	int prestige = 0;
 	int infiltrationSpeed = 0;
 	int detectionWeight = 0;
+	// Percentage applied to the civilian score of a battle here (doc/first-infestation-spec.md 7)
+	int civilianPercent = 100;
 	StateRef<UfopaediaEntry> ufopaedia_entry;
 };
 
@@ -79,6 +82,7 @@ class Building : public StateObject<Building>, public std::enable_shared_from_th
 
 	uint64_t timeOfLastAttackEvent = 0;
 	unsigned ticksDetectionTimeOut = 0;
+	// Unused since detection follows the original game; kept so old saves load
 	unsigned ticksDetectionAttemptAccumulated = 0;
 	bool detected = false;
 	int pendingInvestigatorCount = 0;
@@ -94,13 +98,30 @@ class Building : public StateObject<Building>, public std::enable_shared_from_th
 	// may fire a 'commence investigation' event
 	void decreasePendingInvestigatorCount(GameState &state);
 	bool hasAliens() const;
-	void updateDetection(GameState &state, unsigned int ticks);
+	void countDownDetectionTimeOut(unsigned int ticks);
 	void updateCargo(GameState &state);
-	void detect(GameState &state, bool forced = false);
+	// The original game's detection value of this building's aliens
+	// (doc/first-infestation-spec.md section 9)
+	int getDetectionValue(GameState &state) const;
+	// One detection examination; returns true if the aliens here were detected
+	bool detect(GameState &state);
 	void alienGrowth(GameState &state);
 	void alienMovement(GameState &state);
+	// Where this building's aliens would move to; none if there is no candidate
+	StateRef<Building> pickAlienMovementTarget(GameState &state) const;
+	// After a battle here: all aliens left move to one movement target, if there is one
+	void moveAllAliensAway(GameState &state);
 	void initBuilding(GameState &state);
 	unsigned countActiveTiles() const;
+	// Sum of the value of the general (non-road, non-tube) scenery over the building's footprint,
+	// levels 0..9, as the original counts it (doc/first-infestation-spec.md section 4)
+	int currentStructure() const;
+	// The building's centre as the original computes it, x0 + (x1 - x0) / 2 with x1 inclusive
+	// (doc/first-infestation-spec.md section 4)
+	Vec2<int> getOriginalCentre() const;
+	// At least 10% of the building's original structure still stands. The original game requires
+	// this of UFO infiltration and alien movement targets (doc/first-infestation-spec.md 4 and 6).
+	bool isAtLeastTenPercentIntact() const;
 	void updateWorkforce();
 	int calculateIncome() const;
 
@@ -118,6 +139,9 @@ class Building : public StateObject<Building>, public std::enable_shared_from_th
 	Vec3<int> carEntranceLocation = {-1, -1, -1};
 	std::set<Vec3<int>> landingPadLocations;
 	std::set<Vec3<int>> buildingParts;
+	// Structure of the intact building: currentStructure() of the city's initial tiles, as the
+	// original computes it at new game (doc/first-infestation-spec.md section 4)
+	int originalStructure = 0;
 };
 
 }; // namespace OpenApoc

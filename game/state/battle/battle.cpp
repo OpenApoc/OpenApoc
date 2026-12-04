@@ -565,6 +565,402 @@ enum class UnitMovement
 	Any
 };
 
+bool Battle::initialUnitSpawnOriginal(GameState &state)
+{
+	// doc/first-infestation-spec.md section 7, "Battle set-up", Placement. Each unit uses the
+	// spawn blocks of its placement group: the player's units (group 0) the player blocks, aliens
+	// (group 1) the enemy blocks, everyone else (group 2) the civilian blocks.
+	static const int EDGE_ORDER[4] = {1, 4, 2, 8}; // north, south, east, west
+	static const int EDGE_DISTANCE = 6;
+	static const int MAX_FAILED_TILES = 24;
+	static const int MAX_BLOCK_PICKS = 24;
+	static const int PASSES = 4;
+	const Vec3<float> NOT_PLACED = {-1.0f, -1.0f, -1.0f};
+
+	auto player = state.getPlayer();
+	auto groupOf = [&](const sp<BattleUnit> &u)
+	{
+		if (u->owner == player)
+			return 0;
+		if (u->owner == state.getAliens())
+			return 1;
+		return 2;
+	};
+
+	int entranceMask = 0;
+	int entryMin = 0;
+	int entryMax = size.z - 1;
+	if (battle_map)
+	{
+		entranceMask |= battle_map->allow_entrance[MapDirection::North] ? 1 : 0;
+		entranceMask |= battle_map->allow_entrance[MapDirection::East] ? 2 : 0;
+		entranceMask |= battle_map->allow_entrance[MapDirection::South] ? 4 : 0;
+		entranceMask |= battle_map->allow_entrance[MapDirection::West] ? 8 : 0;
+		entryMin = battle_map->entrance_level_min;
+		entryMax = battle_map->entrance_level_max;
+	}
+
+	// Units still to place, in the original's order (last unit first)
+	std::list<sp<BattleUnit>> pending;
+	std::set<StateRef<Organisation>> attackers;
+	for (auto &u : units)
+	{
+		if (u.second->retreated || u.second->position != NOT_PLACED)
+			continue;
+		pending.push_front(u.second);
+		if (groupOf(u.second) == 0)
+			attackers.insert(u.second->owner);
+	}
+	const int attackingSides = (int)attackers.size();
+
+	// Tiles taken by placed units
+	std::set<Vec3<int>> taken;
+	auto footprint = [](const sp<BattleUnit> &u, Vec3<int> pos)
+	{
+		std::list<Vec3<int>> tiles;
+		const int extent = u->isLarge() ? 1 : 0;
+		for (int dx = -extent; dx <= 0; dx++)
+			for (int dy = -extent; dy <= 0; dy++)
+				for (int dz = 0; dz <= extent; dz++)
+					tiles.emplace_back(pos.x + dx, pos.y + dy, pos.z + dz);
+		return tiles;
+	};
+	auto markPlaced = [&](const sp<BattleUnit> &u)
+	{
+		Vec3<int> pos = u->position;
+		for (auto &t : footprint(u, pos))
+			taken.insert(t);
+	};
+	for (auto &u : units)
+	{
+		if (!u.second->retreated && u.second->position != NOT_PLACED)
+			markPlaced(u.second);
+	}
+
+	auto fits = [&](const sp<BattleUnit> &u, Vec3<int> pos)
+	{
+		if (u->isLarge() && (pos.x < 1 || pos.y < 1 || pos.z >= size.z - 1))
+			return false;
+		auto tile = map->getTile(pos.x, pos.y, pos.z);
+		if (!tile->getPassable(u->isLarge(), u->agent->type->bodyType->maxHeight))
+			return false;
+		if (!u->canFly() && !tile->getCanStand(u->isLarge()))
+			return false;
+		for (auto &t : footprint(u, pos))
+			if (taken.find(t) != taken.end())
+				return false;
+		return true;
+	};
+
+	// Find a spot in a block: scan from a random start to the far corner; give up after 25
+	// failed tiles; a scan that starts at the 25th failure starts at the block's corner
+	auto findSpot = [&](const sp<BattleUnit> &u, const sp<BattleMapSector::LineOfSightBlock> &b,
+	                    Vec3<int> &spot)
+	{
+		const int x1 = b->end.x - 1, y1 = b->end.y - 1, z1 = b->end.z - 1;
+		int failed = 0;
+		while (failed <= MAX_FAILED_TILES)
+		{
+			int sx = b->start.x, sy = b->start.y;
+			if (failed != MAX_FAILED_TILES)
+			{
+				sx += randBoundsInclusive(state.rng, 0, x1 - b->start.x);
+				sy += randBoundsInclusive(state.rng, 0, y1 - b->start.y);
+			}
+			bool scanned = false;
+			for (int z = b->start.z; z <= z1; z++)
+				for (int x = sx; x <= x1; x++)
+					for (int y = sy; y <= y1; y++)
+					{
+						scanned = true;
+						if (x < 0 || y < 0 || z < 0 || x >= size.x || y >= size.y || z >= size.z)
+						{
+							failed++;
+							continue;
+						}
+						if (fits(u, {x, y, z}))
+						{
+							spot = {x, y, z};
+							return true;
+						}
+						failed++;
+					}
+			if (!scanned)
+				return false;
+		}
+		return false;
+	};
+
+	// Map edge of each attacking side, picked from a random start in the order N, S, E, W
+	std::map<StateRef<Organisation>, int> edgeOf;
+	std::set<int> edgesInUse;
+	auto edgeFor = [&](StateRef<Organisation> org)
+	{
+		auto it = edgeOf.find(org);
+		if (it != edgeOf.end())
+			return it->second;
+		const int r = randBoundsInclusive(state.rng, 0, 3);
+		for (int k = 0; k < 4; k++)
+		{
+			const int i = (r + k) % 4;
+			if (edgesInUse.find(EDGE_ORDER[i]) == edgesInUse.end() &&
+			    (entranceMask & EDGE_ORDER[i]))
+			{
+				edgesInUse.insert(EDGE_ORDER[i]);
+				edgeOf[org] = EDGE_ORDER[i];
+				return EDGE_ORDER[i];
+			}
+		}
+		edgeOf[org] = 0;
+		return 0;
+	};
+
+	auto unitsInBlock =
+	    [&](const sp<BattleMapSector::LineOfSightBlock> &b, StateRef<Organisation> exceptOrg)
+	{
+		for (auto &u : units)
+		{
+			if (u.second->retreated || u.second->position == NOT_PLACED)
+				continue;
+			if (exceptOrg && u.second->owner == exceptOrg)
+				continue;
+			if (b->contains(u.second->position))
+				return true;
+		}
+		return false;
+	};
+
+	// Whether a block may take a unit of this side
+	auto blockAllowed = [&](size_t index, SpawnType type, StateRef<Organisation> org,
+	                        bool relaxEdge, bool relaxOccupation)
+	{
+		auto &b = losBlocks[index];
+		const int x0 = b->start.x, y0 = b->start.y, x1 = b->end.x - 1, y1 = b->end.y - 1;
+		const int W = size.x, H = size.y;
+		bool allowed = false;
+		if (type == SpawnType::Player)
+		{
+			const int edge = edgeFor(org);
+			const bool one = attackingSides == 1;
+			if ((edge & 1) && y0 < EDGE_DISTANCE &&
+			    (one || (x1 < W - EDGE_DISTANCE && x0 > EDGE_DISTANCE)))
+				allowed = true;
+			if ((edge & 2) && x1 > W - EDGE_DISTANCE &&
+			    (one || (y0 > EDGE_DISTANCE && y1 < H - EDGE_DISTANCE)))
+				allowed = true;
+			if ((edge & 4) && y1 > H - EDGE_DISTANCE &&
+			    (one || (x1 < W - EDGE_DISTANCE && x0 > EDGE_DISTANCE)))
+				allowed = true;
+			if ((edge & 8) && x0 < EDGE_DISTANCE &&
+			    (one || (y0 > EDGE_DISTANCE && y1 < H - EDGE_DISTANCE)))
+				allowed = true;
+		}
+		else
+		{
+			allowed = true;
+			if (b->end.z - 1 >= entryMin && b->start.z <= entryMax && !relaxEdge)
+			{
+				const int margin =
+				    (attackingSides == 1 ? std::max(EDGE_DISTANCE, std::min(W / 2, H / 2))
+				                         : EDGE_DISTANCE) +
+				    EDGE_DISTANCE;
+				if (edgesInUse.count(8) && x0 <= margin)
+					allowed = false;
+				if (edgesInUse.count(1) && y0 <= margin)
+					allowed = false;
+				if (edgesInUse.count(2) && W - margin <= x1)
+					allowed = false;
+				if (edgesInUse.count(4) && H - margin <= y1)
+					allowed = false;
+			}
+		}
+		if (!allowed)
+			return false;
+		// The block holds nobody yet (later: nobody of another side), and neither do its
+		// neighbours
+		if (unitsInBlock(b, relaxOccupation ? org : StateRef<Organisation>()))
+			return false;
+		const size_t count = losBlocks.size();
+		for (size_t j = 0; j < count; j++)
+		{
+			if (j != index && linkAvailable[index + j * count] && unitsInBlock(losBlocks[j], org))
+				return false;
+		}
+		return true;
+	};
+
+	// Blocks a unit may use, with the total of their priorities
+	auto eligible = [&](const sp<BattleUnit> &u, SpawnType type, bool large, bool flyer,
+	                    bool relaxEdge, bool relaxOccupation)
+	{
+		std::list<size_t> list;
+		for (size_t i = losBlocks.size(); i-- > 0;)
+		{
+			auto &b = losBlocks[i];
+			if (b->spawn_priority <= 0 || b->spawn_type != type)
+				continue;
+			if (large && !b->spawn_large_units)
+				continue;
+			if (!flyer && !b->spawn_walking_units)
+				continue;
+			if (type == SpawnType::Player && (b->start.z < entryMin || b->end.z - 1 > entryMax))
+				continue;
+			if (!blockAllowed(i, type, u->owner, relaxEdge, relaxOccupation))
+				continue;
+			Vec3<int> spot;
+			if (!findSpot(u, b, spot))
+				continue;
+			list.push_back(i);
+		}
+		return list;
+	};
+
+	auto place = [&](const sp<BattleUnit> &u, Vec3<int> spot)
+	{
+		u->position = map->getTile(spot.x, spot.y, spot.z)->getRestingPosition(u->isLarge());
+		markPlaced(u);
+	};
+
+	for (int pass = 0; pass < PASSES; pass++)
+	{
+		const bool relaxEdge = pass > 1;
+		const bool relaxOccupation = pass > 2;
+		for (int group = 0; group < 3; group++)
+		{
+			for (auto &u : pending)
+			{
+				if (u->position != NOT_PLACED || groupOf(u) != group)
+					continue;
+				bool large = u->isLarge();
+				// First pass: only large aliens go before the others
+				if (pass == 0 && group == 1 && !large)
+					continue;
+				bool flyer = u->canFly();
+				if (pass == 0)
+				{
+					for (auto &m : pending)
+					{
+						if (m == u || m->position != NOT_PLACED || m->owner != u->owner ||
+						    m->squadNumber != u->squadNumber)
+							continue;
+						large = large || m->isLarge();
+						flyer = flyer && m->canFly();
+					}
+				}
+
+				auto type = (SpawnType)group;
+				auto blocks = eligible(u, type, large, flyer, relaxEdge, relaxOccupation);
+				if (blocks.empty() && type == SpawnType::Enemy && !relaxEdge)
+				{
+					blocks = eligible(u, type, large, flyer, true, relaxOccupation);
+				}
+				if (blocks.empty() && type == SpawnType::Player && !relaxOccupation)
+				{
+					blocks = eligible(u, type, large, flyer, relaxEdge, true);
+				}
+				// Then the other spawn types in turn
+				for (int k = 1; k < 3 && blocks.empty(); k++)
+				{
+					type = (SpawnType)((group + k) % 3);
+					blocks = eligible(u, type, large, flyer, relaxEdge, relaxOccupation);
+				}
+				if (blocks.empty())
+					continue;
+
+				int total = 0;
+				for (auto i : blocks)
+					total += losBlocks[i]->spawn_priority;
+
+				sp<BattleMapSector::LineOfSightBlock> block;
+				size_t blockIndex = 0;
+				for (int pick = 0; pick <= MAX_BLOCK_PICKS && u->position == NOT_PLACED; pick++)
+				{
+					int roll = randBoundsInclusive(state.rng, 0, total);
+					for (auto i : blocks)
+					{
+						roll -= losBlocks[i]->spawn_priority;
+						if (roll < 1)
+						{
+							blockIndex = i;
+							break;
+						}
+					}
+					block = losBlocks[blockIndex];
+					Vec3<int> spot;
+					if (findSpot(u, block, spot))
+						place(u, spot);
+				}
+				if (u->position == NOT_PLACED)
+					continue;
+
+				// Squadmates go into the same block or its neighbours
+				for (auto &m : pending)
+				{
+					if (m->position != NOT_PLACED || m->owner != u->owner ||
+					    m->squadNumber != u->squadNumber)
+						continue;
+					Vec3<int> spot;
+					if (findSpot(m, block, spot))
+					{
+						place(m, spot);
+						continue;
+					}
+					const size_t count = losBlocks.size();
+					for (size_t j = 0; j < count; j++)
+					{
+						if (j == blockIndex || !linkAvailable[blockIndex + j * count])
+							continue;
+						auto &n = losBlocks[j];
+						if ((large && !n->spawn_large_units) ||
+						    (!flyer && !n->spawn_walking_units) || unitsInBlock(n, m->owner))
+							continue;
+						if (findSpot(m, n, spot))
+						{
+							place(m, spot);
+							block = n;
+							blockIndex = j;
+							break;
+						}
+					}
+				}
+			}
+		}
+	}
+
+	// Units with no spot are left out. The player's agents simply stay where they were; anyone
+	// else is lost
+	std::list<sp<BattleUnit>> unplaced;
+	bool playerPlaced = false;
+	for (auto &u : pending)
+	{
+		if (u->position == NOT_PLACED)
+			unplaced.push_back(u);
+		else if (u->owner == player)
+			playerPlaced = true;
+	}
+	if (!playerPlaced)
+	{
+		// The original calls the battle off here; OpenApoc falls back to its own placement
+		LogWarning("No X-COM unit could be deployed the original's way");
+		return false;
+	}
+	for (auto &u : unplaced)
+	{
+		LogInfo("Unit {0} ({1}) could not be deployed and is left out", u->id, u->agent->type.id);
+		u->removeFromSquad(*this);
+		if (u->owner != player)
+		{
+			u->agent->die(state, true);
+			u->agent->destroy();
+			state.agentsDeathNote.insert(u->agent.id);
+		}
+		u->agent->unit.clear();
+		u->destroy();
+		units.erase(u->id);
+	}
+	return true;
+}
+
 void Battle::initialUnitSpawn(GameState &state)
 {
 	class SpawnBlock
@@ -731,9 +1127,17 @@ void Battle::initialUnitSpawn(GameState &state)
 		u.second->position = tile->getRestingPosition(u.second->isLarge());
 	}
 
+	// Outside base defence, deploy as the original does
+	const bool deployedAsOriginal =
+	    mission_type != MissionType::BaseDefense && initialUnitSpawnOriginal(state);
+
 	// Actually spawn agents
 	for (auto &f : state.current_battle->forces)
 	{
+		if (deployedAsOriginal)
+		{
+			break;
+		}
 		// Note if we need to spawn non-combatants at civilian spots
 		bool baseDefendingSide =
 		    state.current_battle->mission_type == Battle::MissionType::BaseDefense &&
@@ -1145,6 +1549,8 @@ sp<BattleUnit> Battle::spawnUnit(GameState &state, StateRef<Organisation> owner,
                                  Vec2<int> facing, BodyState curState, BodyState tarState)
 {
 	auto agent = state.agent_generator.createAgent(state, owner, agentType);
+	// Units created during a battle are scaled like the others (spec section 12)
+	agent->applyDifficultyScaling(state);
 	agent->city = state.current_city;
 	auto unit = state.current_battle->placeUnit(state, agent, position);
 	unit->falling = true;
@@ -2685,11 +3091,18 @@ void Battle::finishBattle(GameState &state)
 		}
 	}
 
-	// If mission == Alien extermination, remove the red alien spotted circle
-	if (state.current_battle->mission_type == Battle::MissionType::AlienExtermination)
+	// After a battle at a building in the human city, won or lost, every alien still counted in
+	// the building moves to one neighbouring building, and its detection state is cleared
+	// (doc/first-infestation-spec.md section 11)
+	if (state.current_battle->mission_location_building &&
+	    state.current_battle->mission_type != Battle::MissionType::BaseDefense &&
+	    state.current_battle->mission_type != Battle::MissionType::UfoRecovery &&
+	    state.current_battle->mission_location_building->owner != aliens)
 	{
 		StateRef<Building> location = state.current_battle->mission_location_building;
 		location->detected = false;
+		location->ticksDetectionTimeOut = 0;
+		location->moveAllAliensAway(state);
 	}
 
 	// If player won and didn't retreat, player secures the area
@@ -2768,32 +3181,8 @@ void Battle::finishBattle(GameState &state)
 		{
 			e->die(state, false);
 		}
-		// If UFO - aliens retreat,
-		if (state.current_battle->mission_type == Battle::MissionType::UfoRecovery)
-		{
-			for (auto &a : liveAliens)
-			{
-				retreatedAliens.push_back(a);
-			}
-		}
-		// If non-alien building - aliens get back in
-		// If alien building - all aliens vanish
-		else
-		{
-			StateRef<Building> location = state.current_battle->mission_location_building;
-			if (location->owner != aliens)
-			{
-				for (auto &a : liveAliens)
-				{
-					location->current_crew[a->agent->type] += 1;
-				}
-			}
-			else
-			{
-				liveAliens.clear();
-				retreatedAliens.clear();
-			}
-		}
+		// Surviving aliens are not put back anywhere: they vanish
+		// (doc/first-infestation-spec.md section 11)
 	}
 	// Regardless what happened, give player loot (if player retreated - will only get agent loot)
 	for (auto &e : loot)
@@ -2812,48 +3201,6 @@ void Battle::finishBattle(GameState &state)
 		else
 		{
 			state.current_battle->cargoLoot[e->type] += mult;
-		}
-	}
-	// Regardless of what happened, retreated aliens go to a nearby building
-	if (!retreatedAliens.empty())
-	{
-		// FIXME: Should find 15 closest buildings that are intact and within 15 tiles
-		// (center to center) and pick one of them
-		LogWarning("Properly find building to house retreated aliens");
-		Vec2<int> battleLocation;
-		StateRef<City> city;
-		if (state.current_battle->mission_type == Battle::MissionType::UfoRecovery)
-		{
-			StateRef<Vehicle> location = state.current_battle->mission_location_vehicle;
-			city = location->city;
-			battleLocation = {location->position.x, location->position.y};
-		}
-		else
-		{
-			StateRef<Building> location = state.current_battle->mission_location_building;
-			city = location->city;
-			battleLocation = location->bounds.p0;
-		}
-		StateRef<Building> closestBuilding;
-		int closestDistance = INT_MAX;
-		for (auto &b : city->buildings)
-		{
-			int distance = std::abs(b->bounds.p0.x - battleLocation.x) +
-			               std::abs(b->bounds.p0.y - battleLocation.y);
-			if (distance < closestDistance)
-			{
-				closestDistance = distance;
-				closestBuilding = b;
-			}
-		}
-		if (!closestBuilding)
-		{
-			LogError("WTF? No building in city closer than INT_MAX?");
-			return;
-		}
-		for (auto &a : retreatedAliens)
-		{
-			closestBuilding->current_crew[a->agent->type] += 1;
 		}
 	}
 	// Remove dead player agents and all enemy agents from the game and from vehicles

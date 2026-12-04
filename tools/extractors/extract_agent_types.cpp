@@ -487,8 +487,10 @@ void InitialGameStateExtractor::extractAgentTypes(GameState &state) const
 				    &state, format("{0}micro", BattleUnitAnimationPack::getPrefix()));
 				bodyTypeName = "MICRONOID";
 				infiltrationID = 12;
-				a->growthChance = 0;
-				a->detectionWeight = 1;
+				a->growthChance = 20;
+				a->growthOptions.emplace_back(
+				    100, std::pair<StateRef<AgentType>, int>({&state, "AGENTTYPE_BRAINSUCKER"}, 1));
+				a->detectionWeight = 0;
 				a->movementPercent = 30;
 				break;
 			// Special case: Multiworm, can only crawl

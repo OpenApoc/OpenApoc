@@ -25,6 +25,8 @@ namespace OpenApoc
 #define VOXEL_Z_BATTLE (20)
 
 static const int MAX_UNITS_PER_SIDE = 36;
+// Aliens from a building or UFO are spawned only while the battle has fewer units than this
+static const int MAX_UNITS_IN_BATTLE = 60;
 static const float MAX_HEARING_DISTANCE = 10.0f;
 
 static const unsigned TICKS_PER_TURN = TICKS_PER_SECOND * 4;
@@ -218,6 +220,9 @@ class Battle : public std::enable_shared_from_this<Battle>
 	void loadMessages(GameState &state);
 
 	void initialUnitSpawn(GameState &state);
+	// The original's deployment (doc/first-infestation-spec.md section 7, "Battle set-up"); units
+	// that find no spot are removed. False (nothing removed) if no X-COM unit could be placed
+	bool initialUnitSpawnOriginal(GameState &state);
 
 	void setMode(Mode mode);
 

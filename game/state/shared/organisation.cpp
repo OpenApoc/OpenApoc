@@ -41,7 +41,8 @@ StateRef<Building> Organisation::pickRandomBuilding(GameState &state, StateRef<C
 
 void Organisation::takeOver(GameState &state, bool forced)
 {
-	if (!forced && randBoundsExclusive(state.rng, 0, 200) >= infiltrationValue)
+	// Nothing below 101 infiltration is taken over (doc/first-infestation-spec.md section 8)
+	if (!forced && randBoundsInclusive(state.rng, 0, 100) >= infiltrationValue - 100)
 	{
 		return;
 	}
@@ -598,9 +599,9 @@ void Organisation::updateInfiltration(GameState &state)
 		return;
 	}
 
-	// FIXME: Properly read incursions value and difficulty
-	int ufoIncursions = 1;
-	int divizor = 42 - ufoIncursions;
+	// The original divides by 42 - difficulty, so infiltration rises faster at harder levels
+	// (doc/first-infestation-spec.md section 12)
+	int divizor = 42 - state.difficulty;
 
 	// Calculate infiltration modifier
 	int infiltrationModifier = 0;
@@ -615,7 +616,6 @@ void Organisation::updateInfiltration(GameState &state)
 		infiltrationModifier += infiltrationBuilding;
 	}
 	infiltrationModifier /= divizor;
-	infiltrationModifier -= state.difficulty;
 	if (state.gameTime.getHours() % 2)
 	{
 		infiltrationModifier--;
@@ -642,16 +642,6 @@ float Organisation::updateRelations(StateRef<Organisation> &playerOrg)
 void Organisation::updateDailyInfiltrationHistory()
 {
 	infiltrationHistory.push_front(this->infiltrationValue);
-}
-
-void Organisation::updateTakeOver(GameState &state, unsigned int ticks)
-{
-	ticksTakeOverAttemptAccumulated += ticks;
-	while (ticksTakeOverAttemptAccumulated >= TICKS_PER_TAKEOVER_ATTEMPT)
-	{
-		ticksTakeOverAttemptAccumulated -= TICKS_PER_TAKEOVER_ATTEMPT;
-		takeOver(state);
-	}
 }
 
 void Organisation::updateVehicleAgentPark(GameState &state)

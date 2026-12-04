@@ -199,6 +199,13 @@ class Agent : public StateObject<Agent>,
 	// for agents spawned specifically for the current battle, like turrets
 	bool destroyAfterBattle = false;
 
+	// Units the original creates for a battle (aliens, guards, civilians, units spawned during
+	// it) get stats and natural armour scaled by difficulty (doc/first-infestation-spec.md 12)
+	bool difficultyScaled = false;
+	void applyDifficultyScaling(GameState &state);
+	// Natural armour of a body part, scaled by difficulty for difficulty-scaled units
+	int getNaturalArmor(const GameState &state, BodyPart bodyPart) const;
+
 	// Update agent in city
 	void update(GameState &state, unsigned ticks);
 	void updateEachSecond(GameState &state);

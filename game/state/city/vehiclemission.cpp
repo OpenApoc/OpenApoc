@@ -13,6 +13,7 @@
 #include "game/state/city/vehicle.h"
 #include "game/state/gameevent.h"
 #include "game/state/gamestate.h"
+#include "game/state/rules/agenttype.h"
 #include "game/state/rules/city/citycommonsamplelist.h"
 #include "game/state/rules/city/scenerytiletype.h"
 #include "game/state/rules/city/vehicletype.h"
@@ -2568,27 +2569,26 @@ void VehicleMission::start(GameState &state, Vehicle &v)
 					}
 					else
 					{
-						// Deposit aliens
-						for (auto &pair : v.type->crew_deposit)
-						{
-							targetBuilding->current_crew[pair.first] += pair.second;
-						}
 						if (targetBuilding->base)
 						{
-							// Destroy empty base
+							// Nothing is deposited into a base building: the UFO's deposit crew
+							// attacks the base (doc/first-infestation-spec.md section 4)
 							if (targetBuilding->base->building->currentAgents.empty())
 							{
+								// Destroy empty base (the original's rule here is not known)
 								targetBuilding->base->die(state, false);
 							}
 							else
 							{
-								fw().pushEvent(new GameDefenseEvent(GameEventType::DefendTheBase,
-								                                    targetBuilding->base, v.owner));
+								auto event = new GameDefenseEvent(GameEventType::DefendTheBase,
+								                                  targetBuilding->base, v.owner);
+								event->attackers = getBaseAttackers(state, *v.type);
+								fw().pushEvent(event);
 							}
 						}
 						else
 						{
-							targetBuilding->alienMovement(state);
+							depositAliens(state, *targetBuilding, *v.type);
 						}
 					}
 					// Retreat
@@ -3050,8 +3050,80 @@ Vec3<float> VehicleMission::getRandomMapEdgeCoordinates(GameState &state, StateR
 	}
 }
 
+void VehicleMission::depositAliens(GameState &state, Building &building, const VehicleType &type)
+{
+	// Species by species, capped at 100 each, with a movement check after each species
+	for (auto &id : AgentType::getAlienSpeciesOrder())
+	{
+		StateRef<AgentType> species{&state, id};
+		auto it = type.crew_deposit.find(species);
+		if (it == type.crew_deposit.end() || it->second <= 0)
+		{
+			continue;
+		}
+		auto &count = building.current_crew[species];
+		count = std::min(count + it->second, MAX_ALIENS_DEPOSITED);
+		building.alienMovement(state);
+	}
+}
+
+std::map<StateRef<AgentType>, int> VehicleMission::getBaseAttackers(GameState &state,
+                                                                    const VehicleType &type)
+{
+	// The UFO's deposit crew without eggs, chrysalises and queenspawn
+	static const std::set<UString> stayBehind = {"AGENTTYPE_MULTIWORM_EGG", "AGENTTYPE_CHRYSALIS",
+	                                             "AGENTTYPE_QUEENSPAWN"};
+	std::map<StateRef<AgentType>, int> attackers;
+	for (auto &id : AgentType::getAlienSpeciesOrder())
+	{
+		StateRef<AgentType> species{&state, id};
+		auto it = type.crew_deposit.find(species);
+		if (it != type.crew_deposit.end() && it->second > 0 && !stayBehind.count(id))
+		{
+			attackers[species] = it->second;
+		}
+	}
+	return attackers;
+}
+
+StateRef<Building> VehicleMission::pickInfiltrationTarget(GameState &state, const Vehicle &v)
+{
+	// Any owner. Each candidate gets random(100); the first highest wins.
+	StateRef<Building> best;
+	int bestScore = -1;
+	const int x = static_cast<int>(v.position.x);
+	const int y = static_cast<int>(v.position.y);
+	for (auto &b : v.city->buildings)
+	{
+		const auto centre = b->getOriginalCentre();
+		const int dx = std::abs(centre.x - x);
+		const int dy = std::abs(centre.y - y);
+		if (2 * std::max(dx, dy) + std::min(dx, dy) >= INFILTRATION_TARGET_DISTANCE_LIMIT)
+		{
+			continue;
+		}
+		if (!b->isAtLeastTenPercentIntact())
+		{
+			continue;
+		}
+		const int score = randBoundsInclusive(state.rng, 0, 100);
+		if (score > bestScore)
+		{
+			bestScore = score;
+			best = b;
+		}
+	}
+	return best;
+}
+
 bool VehicleMission::acquireTargetBuilding(GameState &state, Vehicle &v)
 {
+	// Chosen right after the UFO leaves its dimension gate, from the gate's position
+	if (type == MissionType::InfiltrateSubvert && !subvert)
+	{
+		targetBuilding = pickInfiltrationTarget(state, v);
+		return (bool)targetBuilding;
+	}
 	std::list<StateRef<Building>> availableBuildings;
 	for (auto &b : v.city->buildings)
 	{

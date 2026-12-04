@@ -13,6 +13,7 @@ namespace OpenApoc
 
 class Vehicle;
 class Base;
+class AgentType;
 class Building;
 class Organisation;
 class Agent;
@@ -85,6 +86,8 @@ class GameDefenseEvent : public GameEvent
   public:
 	StateRef<Base> base;
 	StateRef<Organisation> organisation;
+	// Aliens attacking the base; empty means the aliens in the base's building
+	std::map<StateRef<AgentType>, int> attackers;
 
 	GameDefenseEvent(GameEventType type, StateRef<Base> base, StateRef<Organisation> organisation);
 	~GameDefenseEvent() override = default;

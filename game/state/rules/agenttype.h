@@ -127,6 +127,10 @@ class AgentEquipmentLayout : public StateObject<AgentEquipmentLayout>
 class AgentType : public StateObject<AgentType>
 {
   public:
+	// Ids of the alien species in the original game's order, which its alien rules iterate in
+	// (doc/first-infestation-spec.md, "Terms"). OpenApoc has no overspawn type, so it is left out.
+	static const std::vector<UString> &getAlienSpeciesOrder();
+
 	enum class Role
 	{
 		Soldier,

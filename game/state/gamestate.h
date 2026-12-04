@@ -53,6 +53,9 @@ class UFOMissionPreference;
 static const int MAX_MESSAGES = 50;
 static const unsigned ORIGINAL_TICKS = 36;
 static const bool UPDATE_EVERY_TICK = false;
+// The original game's organisation takeover cycle runs through these slots
+static const unsigned FIRST_TAKEOVER_SLOT = 2;
+static const unsigned LAST_TAKEOVER_SLOT = 61;
 
 class GameScore
 {
@@ -119,8 +122,13 @@ class GameState : public std::enable_shared_from_this<GameState>
 	int baseIndex = 1;
 	int difficulty = 0;
 	bool fundingTerminated = false;
+	// Unused since detection follows the original game; kept so old saves load
 	bool firstDetection = false;
 	uint64_t nextInvasion = 0;
+	// Index of the next human-city building the alien detection examines
+	unsigned detectionCursor = 0;
+	// Slot of the original's organisation cycle the next takeover check looks at
+	unsigned takeOverCheckSlot = FIRST_TAKEOVER_SLOT;
 
 	StateRefMap<AgentType> agent_types;
 	StateRefMap<AgentBodyType> agent_body_types;
@@ -232,6 +240,8 @@ class GameState : public std::enable_shared_from_this<GameState>
 	void fillOrgStartingProperty();
 	// Fills out initial player property
 	void fillPlayerStartingProperty();
+	// Seeds the first infested building, as the original's new game does
+	void seedFirstAliens();
 
 	void invasion();
 
@@ -259,6 +269,8 @@ class GameState : public std::enable_shared_from_this<GameState>
 
 	void updateEndOfSecond();
 	void updateEndOfFiveMinutes();
+	void updateAlienDetection();
+	void updateTakeOverCheck();
 	void updateEndOfHour();
 	void updateEndOfDay();
 	void updateEndOfWeek(bool gameStart);
