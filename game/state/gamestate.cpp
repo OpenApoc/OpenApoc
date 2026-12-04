@@ -10,6 +10,7 @@
 #include "game/state/city/city.h"
 #include "game/state/city/facility.h"
 #include "game/state/city/scenery.h"
+#include "game/state/city/startingbaselayout.h"
 #include "game/state/city/vehicle.h"
 #include "game/state/city/vehiclemission.h"
 #include "game/state/city/vequipment.h"
@@ -37,6 +38,7 @@
 #include "game/state/tilemap/tilemap.h"
 #include "game/state/tilemap/tileobject_vehicle.h"
 #include "library/strings_format.h"
+#include <algorithm>
 #include <ctime>
 #include <random>
 
@@ -652,32 +654,115 @@ void GameState::startGame()
 	               randBoundsInclusive(rng, 0, (int)(2 * TICKS_PER_HOUR));
 }
 
-// Fills out initial player property
-void GameState::fillPlayerStartingProperty()
+// Both start modes exclude the building seeded with aliens during startup.
+std::vector<StateRef<Building>> GameState::getStartingBaseBuildings() const
 {
-	// Create the initial starting base
-	// Randomly shuffle buildings until we find one with a base layout
-	sp<City> humanCity = this->cities["CITYMAP_HUMAN"];
-	setCurrentCity({this, humanCity});
-
-	std::vector<sp<Building>> buildingsWithBases;
-	for (auto &b : humanCity->buildings)
+	std::vector<StateRef<Building>> buildingsWithBases;
+	auto humanCity = cities.find("CITYMAP_HUMAN");
+	if (humanCity == cities.end() || !humanCity->second)
 	{
-		if (b->base_layout && !b->initialInfiltration)
-			buildingsWithBases.push_back(b.getSp());
+		return buildingsWithBases;
 	}
+	for (const auto &b : humanCity->second->buildings)
+	{
+		if (b && b->base_layout && !b->initialInfiltration)
+		{
+			buildingsWithBases.push_back(b);
+		}
+	}
+	return buildingsWithBases;
+}
 
-	if (buildingsWithBases.empty())
+StateRef<Building> GameState::pickStartingBaseBuilding()
+{
+	const auto buildings = getStartingBaseBuildings();
+	if (buildings.empty())
 	{
 		LogError("City map has no buildings with valid base layouts");
+		return {};
+	}
+	std::uniform_int_distribution<int> pick(0, buildings.size() - 1);
+	return buildings[pick(rng)];
+}
+
+bool GameState::fillPlayerStartingProperty()
+{
+	const auto humanCity = cities.find("CITYMAP_HUMAN");
+	if (humanCity == cities.end() || !humanCity->second)
+	{
+		LogError("Missing human city map for campaign start");
+		return false;
+	}
+	setCurrentCity({this, humanCity->second});
+
+	const auto building = pickStartingBaseBuilding();
+	if (!building)
+	{
+		return false;
+	}
+	auto base = mksp<Base>(*this, building);
+	base->startingBase(*this);
+	grantPlayerStartingProperty(base);
+	return true;
+}
+
+bool GameState::fillPlayerStartingProperty(const UString &buildingId, const StartingBasePlan *plan)
+{
+	const auto candidates = getStartingBaseBuildings();
+	const auto chosen =
+	    std::find_if(candidates.begin(), candidates.end(),
+	                 [&](const auto &candidate) { return candidate.id == buildingId; });
+	if (chosen == candidates.end())
+	{
+		LogError("Invalid starting base building ID {0}", buildingId);
+		return false;
 	}
 
-	std::uniform_int_distribution<int> bldDist(0, buildingsWithBases.size() - 1);
+	// Validate against the live rules before creating the base or any labs.
+	StartingBaseLayout layout(*this, *(*chosen)->base_layout);
+	if (!layout.isValid())
+	{
+		return false;
+	}
+	if (plan)
+	{
+		for (const auto &[id, pos] : *plan)
+		{
+			if (!layout.place(id, pos))
+			{
+				LogWarning("Invalid starting facility placement: {0} at {1}", id, pos);
+				return false;
+			}
+		}
+		if (!layout.complete())
+		{
+			return false;
+		}
+	}
 
-	auto bld = buildingsWithBases[bldDist(this->rng)];
+	setCurrentCity({this, "CITYMAP_HUMAN"});
+	auto base = mksp<Base>(*this, *chosen);
+	if (plan)
+	{
+		auto orderedPlan = *plan;
+		std::stable_sort(orderedPlan.begin(), orderedPlan.end(),
+		                 [](const auto &a, const auto &b) { return a.first < b.first; });
+		for (const auto &[id, pos] : orderedPlan)
+		{
+			base->buildFacility(*this, {this, id}, pos, true);
+		}
+	}
+	else
+	{
+		base->startingBase(*this);
+	}
+	grantPlayerStartingProperty(base);
+	return true;
+}
 
-	auto base = mksp<Base>(*this, StateRef<Building>{this, bld});
-	base->startingBase(*this);
+void GameState::grantPlayerStartingProperty(const sp<Base> &base)
+{
+	const auto bld = base->building.getSp();
 	base->name = "Base " + Strings::fromInteger(this->player_bases.size() + 1);
 	this->player_bases[Base::getPrefix() + Strings::fromInteger(this->player_bases.size() + 1)] =
 	    base;

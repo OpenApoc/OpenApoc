@@ -79,6 +79,8 @@ extern ConfigOptionBool optionUFODamageModel;
 extern ConfigOptionBool optionInstantExplosionDamage;
 extern ConfigOptionBool optionGravliftSounds;
 extern ConfigOptionBool optionNoScrollSounds;
+extern ConfigOptionBool chooseStartingBaseLocation;
+extern ConfigOptionBool customStartingBaseLayout;
 extern ConfigOptionBool optionNoInstantThrows;
 extern ConfigOptionBool optionGravliftLineOfFire;
 extern ConfigOptionBool optionFerryChecksRelationshipWhenBuying;

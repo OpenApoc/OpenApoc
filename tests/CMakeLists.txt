@@ -2,7 +2,7 @@ PROJECT (OpenApoc_Tests CXX C)
 
 set (TEST_LIST test_rect test_voxel test_tilemap test_rng test_images
 		test_unicode test_colour test_backtrace test_strings
-		test_gravlift_lineoffire test_squad_assignment)
+		test_gravlift_lineoffire test_squad_assignment test_starting_base)
 
 foreach(TEST ${TEST_LIST})
 		add_executable(${TEST} ${TEST}.cpp)
@@ -10,8 +10,14 @@ foreach(TEST ${TEST_LIST})
 		target_link_libraries(${TEST} OpenApoc_Library OpenApoc_Framework
 				OpenApoc_GameState)
 		target_compile_definitions(${TEST} PRIVATE -DUNIT_TEST)
+		set(test_args)
+		if("${TEST}" STREQUAL "test_starting_base")
+				list(APPEND test_args --Game.ModPath=${CMAKE_SOURCE_DIR}/data/mods --Game.Mods=base
+						--Game.Save.Directory=${CMAKE_CURRENT_BINARY_DIR}/starting-base-saves
+						--OpenApoc.NewFeature.SeedRng=false --Config.Read=false --Config.Save=false)
+		endif()
 		add_test(NAME ${TEST} COMMAND ${TEST}
-				--Framework.CD=${CD_PATH} --Framework.Data=${CMAKE_SOURCE_DIR}/data)
+				--Framework.CD=${CD_PATH} --Framework.Data=${CMAKE_SOURCE_DIR}/data ${test_args})
 endforeach()
 
 # test_serialize requires args so needs to be slightly separate

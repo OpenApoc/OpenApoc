@@ -2,6 +2,7 @@
 
 #include "game/state/city/economyinfo.h"
 #include "game/state/city/research.h"
+#include "game/state/city/startingbaselayout.h"
 #include "game/state/gameeventtypes.h"
 #include "game/state/gametime.h"
 #include "game/state/rules/city/organisationraid.h"
@@ -14,6 +15,7 @@
 #include <list>
 #include <map>
 #include <mutex>
+#include <vector>
 
 namespace OpenApoc
 {
@@ -230,9 +232,16 @@ class GameState : public std::enable_shared_from_this<GameState>
 	void validateAgentEquipment();
 
 	void fillOrgStartingProperty();
-	// Fills out initial player property
-	void fillPlayerStartingProperty();
+	std::vector<StateRef<Building>> getStartingBaseBuildings() const;
+	bool fillPlayerStartingProperty();
+	StateRef<Building> pickStartingBaseBuilding();
+	bool fillPlayerStartingProperty(const UString &buildingId,
+	                                const StartingBasePlan *plan = nullptr);
 
+  private:
+	void grantPlayerStartingProperty(const sp<Base> &base);
+
+  public:
 	void invasion();
 
 	// Returns true if we can go at max speed (IE push all update loops to 5 minute intervals -

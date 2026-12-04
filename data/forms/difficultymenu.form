@@ -17,6 +17,7 @@
           <font>bigfont</font>
         </label>
       </graphic>
+      <subform src="campaignoptionsbutton"/>
       <textbutton id="BUTTON_DIFFICULTY1" text="Novice">
         <position x="centre" y="190"/>
         <size width="300" height="32"/>

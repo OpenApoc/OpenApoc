@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<openapoc><form id="FORM_STARTINGBASEOPTIONS"><style minwidth="640" minheight="480">
+<position x="centre" y="centre"/><size width="640" height="480"/><backcolour r="128" g="80" b="80"/>
+<graphic><image>xcom3/ufodata/titles.pcx</image><position x="0" y="0"/><size width="640" height="480"/>
+<label text="OpenApoc"><backcolour r="255" g="255" b="255" a="192"/><position x="0" y="0"/><size width="640" height="32"/><alignment horizontal="centre" vertical="centre"/><font>bigfont</font></label></graphic>
+<textbutton id="LOCATION"><position x="centre" y="190"/><size width="500" height="32"/><font>smalfont</font></textbutton>
+<textbutton id="LAYOUT"><position x="centre" y="240"/><size width="500" height="32"/><font>smalfont</font></textbutton>
+<textbutton id="OK" text="OK"><position x="centre" y="310"/><size width="300" height="32"/><font>smalfont</font></textbutton>
+</style></form></openapoc>
