@@ -210,7 +210,7 @@ void BattleItem::update(GameState &state, unsigned int ticks)
 
 	while (remainingTicks-- > 0)
 	{
-		velocity.z -= FALLING_ACCELERATION_ITEM;
+		velocity.z = std::max(velocity.z - FALLING_ACCELERATION_ITEM, -FALLING_VELOCITY_MAX_ITEM);
 		newPosition += this->velocity / (float)TICK_SCALE / VELOCITY_SCALE_BATTLE;
 	}
 
@@ -221,6 +221,8 @@ void BattleItem::update(GameState &state, unsigned int ticks)
 	if (c)
 	{
 		collision = true;
+		float voxelsZ = (float)tileObject->map.voxelMapSize.z;
+		bool inside = (int)(c.position.z * voxelsZ + 0.5f) == (int)(previousPosition.z * voxelsZ);
 		// If colliding with anything but ground, bounce back once
 		switch (c.obj->getType())
 		{
@@ -228,7 +230,7 @@ void BattleItem::update(GameState &state, unsigned int ticks)
 			case TileObject::Type::LeftWall:
 			case TileObject::Type::RightWall:
 			case TileObject::Type::Feature:
-				if (!bounced)
+				if (!bounced && !inside)
 				{
 					// If bounced do not try to find support this time
 					collision = false;
@@ -245,9 +247,6 @@ void BattleItem::update(GameState &state, unsigned int ticks)
 				// it, but never past the surface we just hit. An item already inside the
 				// object has no surface to stop at and must keep sinking until it is supported
 				{
-					float voxelsZ = (float)tileObject->map.voxelMapSize.z;
-					bool inside =
-					    (int)(c.position.z * voxelsZ + 0.5f) == (int)(previousPosition.z * voxelsZ);
 					float z = std::min(newPosition.z, previousPosition.z);
 					newPosition = {previousPosition.x, previousPosition.y,
 					               inside ? z : std::max(z, c.position.z)};
