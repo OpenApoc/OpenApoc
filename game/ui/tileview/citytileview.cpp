@@ -23,6 +23,7 @@
 #include "game/state/tilemap/tileobject_scenery.h"
 #include "game/state/tilemap/tileobject_vehicle.h"
 #include <algorithm>
+#include <glm/common.hpp>
 
 namespace OpenApoc
 {
@@ -378,7 +379,11 @@ void CityTileView::render()
 							for (size_t obj_id = 0; obj_id < object_count; obj_id++)
 							{
 								auto &obj = tile->drawnObjects[layer][obj_id];
-								Vec2<float> pos = tileToOffsetScreenCoords(obj->getCenter());
+								// Whole pixels, as in the original: a fractional position
+								// makes a moving object hop a pixel back and forth against
+								// the map and its selection brackets
+								Vec2<float> pos =
+								    glm::floor(tileToOffsetScreenCoords(obj->getCenter()));
 								bool visible = true;
 
 								switch (obj->getType())
@@ -530,24 +535,35 @@ void CityTileView::render()
 			}
 
 			// Draw brackets
+			// As in the original, the brackets frame the vehicle's current sprite: its PCK clip
+			// rectangle grown by one pixel, clamped to the view. A PCK image is loaded as
+			// rightClip x bottomClip; leftClip is the leftmost pixel and topClip the row above
+			// the topmost one. The corner images are drawn 5 pixels in from the right and bottom.
 			for (auto &obj : vehiclesToDrawBrackets)
 			{
-				Vec3<float> size = obj->type->size.at(obj->type->getVoxelMapFacing(obj->facing));
-				size /= 2;
-				Vec2<float> pTop = tileToOffsetScreenCoords(obj->getPosition() +
-				                                            Vec3<float>{-size.x, -size.y, size.z});
-				Vec2<float> pLeft =
-				    tileToOffsetScreenCoords(obj->getPosition() + Vec3<float>{-size.x, +size.y, 0});
-				Vec2<float> pRight =
-				    tileToOffsetScreenCoords(obj->getPosition() + Vec3<float>{size.x, -size.y, 0});
-				Vec2<float> pBottom = tileToOffsetScreenCoords(
-				    obj->getPosition() + Vec3<float>{size.x, size.y, -size.z});
+				auto image = TileObjectVehicle::getIsometricImage(*obj);
+				if (!image)
+				{
+					continue;
+				}
+				auto imagePos =
+				    (Vec2<int>)glm::floor(glm::floor(tileToOffsetScreenCoords(obj->getPosition())) -
+				                          obj->type->image_offset);
+				Vec2<int> topLeft =
+				    imagePos + Vec2<int>{(int)image->bounds.p0.x - 1, (int)image->bounds.p0.y - 2};
+				Vec2<int> bottomRight =
+				    imagePos + Vec2<int>{(int)image->size.x + 1, (int)image->size.y + 1};
+
+				topLeft.x = clamp(topLeft.x, 0, dpySize.x - 1);
+				topLeft.y = clamp(topLeft.y, 0, dpySize.y - 1);
+				bottomRight.x = std::max(std::min(bottomRight.x, dpySize.x), topLeft.x + 1);
+				bottomRight.y = std::max(std::min(bottomRight.y, dpySize.y), topLeft.y + 1);
 
 				int idx = vehiclesBracketsIndex[obj];
-				r.draw(selectionBrackets[idx][0], {pLeft.x - 2.0f, pTop.y - 2.0f});
-				r.draw(selectionBrackets[idx][1], {pRight.x - 2.0f, pTop.y - 2.0f});
-				r.draw(selectionBrackets[idx][2], {pLeft.x - 2.0f, pBottom.y - 2.0f});
-				r.draw(selectionBrackets[idx][3], {pRight.x - 2.0f, pBottom.y - 2.0f});
+				r.draw(selectionBrackets[idx][0], topLeft);
+				r.draw(selectionBrackets[idx][1], {bottomRight.x - 5, topLeft.y});
+				r.draw(selectionBrackets[idx][2], {topLeft.x, bottomRight.y - 5});
+				r.draw(selectionBrackets[idx][3], {bottomRight.x - 5, bottomRight.y - 5});
 			}
 		}
 		break;
