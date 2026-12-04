@@ -242,9 +242,16 @@ void BattleItem::update(GameState &state, unsigned int ticks)
 			// Intentional fall-through
 			case TileObject::Type::Ground:
 				// Let item fall so that it can collide with scenery or ground if falling on top of
-				// it, but never past the surface we just hit
-				newPosition = {previousPosition.x, previousPosition.y,
-				               std::max(std::min(newPosition.z, previousPosition.z), c.position.z)};
+				// it, but never past the surface we just hit. An item already inside the
+				// object has no surface to stop at and must keep sinking until it is supported
+				{
+					float voxelsZ = (float)tileObject->map.voxelMapSize.z;
+					bool inside =
+					    (int)(c.position.z * voxelsZ + 0.5f) == (int)(previousPosition.z * voxelsZ);
+					float z = std::min(newPosition.z, previousPosition.z);
+					newPosition = {previousPosition.x, previousPosition.y,
+					               inside ? z : std::max(z, c.position.z)};
+				}
 				break;
 			default:
 				LogError("What the hell is this item colliding with? Type is {0}",
