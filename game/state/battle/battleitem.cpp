@@ -230,7 +230,7 @@ void BattleItem::update(GameState &state, unsigned int ticks)
 			case TileObject::Type::LeftWall:
 			case TileObject::Type::RightWall:
 			case TileObject::Type::Feature:
-				if (!bounced && !inside)
+				if (!bounced && !(inside && velocity.x == 0.0f && velocity.y == 0.0f))
 				{
 					// If bounced do not try to find support this time
 					collision = false;
