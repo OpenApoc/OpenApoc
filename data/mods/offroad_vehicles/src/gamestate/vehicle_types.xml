@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<vehicle_types>
+  <entry><key>VEHICLETYPE_GRIFFON_AFV</key>
+    <value><type>ATV</type>
+    </value>
+  </entry>
+  <entry><key>VEHICLETYPE_WOLFHOUND_APC</key>
+    <value><type>ATV</type>
+    </value>
+  </entry>
+</vehicle_types>
