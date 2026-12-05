@@ -12,7 +12,7 @@ foreach(TEST ${TEST_LIST})
 		target_compile_definitions(${TEST} PRIVATE -DUNIT_TEST)
 		set(test_args)
 		if("${TEST}" STREQUAL "test_starting_base")
-				list(APPEND test_args --Game.ModPath=${CMAKE_SOURCE_DIR}/data/mods --Game.Mods=base
+				list(APPEND test_args --Game.ModPath=${EXTRACTED_DATA_DIR}/mods --Game.Mods=base
 						--Game.Save.Directory=${CMAKE_CURRENT_BINARY_DIR}/starting-base-saves
 						--OpenApoc.NewFeature.SeedRng=false --Config.Read=false --Config.Save=false)
 		endif()
