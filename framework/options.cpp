@@ -137,7 +137,6 @@ void dumpOptionsToLog()
 	dumpOption(optionLeftClickIcon);
 	dumpOption(optionBattlescapeVertScroll);
 	dumpOption(optionSingleSquadSelect);
-	dumpOption(optionATVUFOMission);
 	dumpOption(optionMaxTileRepair);
 	dumpOption(optionSceneryRepairCostFactor);
 	dumpOption(optionLoadSameAmmo);
@@ -438,10 +437,6 @@ ConfigOptionBool optionBattlescapeVertScroll("OpenApoc.NewFeature", "Battlescape
                                              true);
 ConfigOptionBool optionSingleSquadSelect("OpenApoc.NewFeature", "SingleSquadSelect",
                                          tr("Select squad with single click"), false);
-ConfigOptionBool
-    optionATVUFOMission("OpenApoc.NewFeature", "ATVUFOMission",
-                        tr("Allow All Terrain Vehicles (ATV) to initiate UFO recovery missions"),
-                        true);
 ConfigOptionInt
     optionMaxTileRepair("OpenApoc.Mod", "MaxTileRepair",
                         tr("Construction Vehicles will repair a maximum of X Tiles per night"), 5);
