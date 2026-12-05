@@ -5,6 +5,7 @@
 #include "library/vec.h"
 
 #define FALLING_ACCELERATION_ITEM 0.14285714f // 1/7th
+#define FALLING_VELOCITY_MAX_ITEM 64.0f
 // It was observed that boomeroid hops towards objects moving up to 14 tiles away
 #define BOOMEROID_RANGE 14.0f * 4.0f
 
