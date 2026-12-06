@@ -672,7 +672,7 @@ bool BattleMapPart::findSupport(bool allowClinging)
 						case MapDirection::North:
 							[[fallthrough]];
 						case MapDirection::South:
-							switch (d)
+							switch (d2)
 							{
 								case MapDirection::East:
 									dx = 1;
@@ -694,7 +694,7 @@ bool BattleMapPart::findSupport(bool allowClinging)
 						case MapDirection::East:
 							[[fallthrough]];
 						case MapDirection::West:
-							switch (d)
+							switch (d2)
 							{
 								case MapDirection::North:
 									dy = -1;
