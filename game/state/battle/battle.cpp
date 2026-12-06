@@ -2056,6 +2056,10 @@ void Battle::checkMissionEnd(GameState &state, bool retreated, bool forceReCheck
 	{
 		playerWon = true;
 		missionEndTimer = endBeginTimer;
+		if (buildingCanBeDisabled && !buildingDisabled)
+		{
+			missionEndTimer = 0;
+		}
 		for (auto &org : orgsAlive)
 		{
 			if (org == player)
@@ -2071,7 +2075,7 @@ void Battle::checkMissionEnd(GameState &state, bool retreated, bool forceReCheck
 	}
 }
 
-void Battle::checkIfBuildingDisabled(GameState &state [[maybe_unused]])
+void Battle::checkIfBuildingDisabled(GameState &state)
 {
 	if (!buildingCanBeDisabled || buildingDisabled || !tryDisableBuilding())
 	{
@@ -2079,6 +2083,7 @@ void Battle::checkIfBuildingDisabled(GameState &state [[maybe_unused]])
 	}
 	buildingDisabled = true;
 	fw().pushEvent(new GameEvent(GameEventType::BuildingDisabled));
+	checkMissionEnd(state, false, true);
 }
 
 bool Battle::tryDisableBuilding()
@@ -2090,7 +2095,7 @@ bool Battle::tryDisableBuilding()
 		{
 			continue;
 		}
-		if (u.second->agent->type->missionObjective && !u.second->isDead())
+		if (u.second->agent->type->missionObjective && u.second->isConscious())
 		{
 			// Mission objective unit found alive
 			return false;
