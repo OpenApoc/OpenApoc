@@ -3895,6 +3895,41 @@ void BattleUnit::triggerBrainsuckers(GameState &state)
 			auto aliens = state.getAliens();
 			if (aliens->isRelatedTo(owner) == Organisation::Relation::Hostile)
 			{
+				auto &map = *state.current_battle->map;
+				auto podTile = map.getTile(i->position);
+				bool foundSpawn = false;
+				Vec3<float> spawnPos = i->position;
+				if (!podTile->getUnitIfPresent(true, true))
+				{
+					foundSpawn = true;
+				}
+				else
+				{
+					BattleUnitTileHelper helper(map, *this);
+					for (int dy = -1; dy <= 1 && !foundSpawn; dy++)
+					{
+						for (int dx = -1; dx <= 1 && !foundSpawn; dx++)
+						{
+							Vec3<int> pos = podTile->position + Vec3<int>{dx, dy, 0};
+							if ((dx == 0 && dy == 0) || !map.tileIsValid(pos))
+							{
+								continue;
+							}
+							auto tile = map.getTile(pos);
+							if (!helper.canEnterTile(podTile, tile, true, true, true) ||
+							    tile->getUnitIfPresent(true, true))
+							{
+								continue;
+							}
+							spawnPos = {pos.x + 0.5f, pos.y + 0.5f, pos.z + 0.1f};
+							foundSpawn = true;
+						}
+					}
+				}
+				if (!foundSpawn)
+				{
+					continue;
+				}
 				// Sound for hatching
 				if (state.battle_common_sample_list->brainsuckerHatch)
 				{
@@ -3902,7 +3937,7 @@ void BattleUnit::triggerBrainsuckers(GameState &state)
 					                              position);
 				}
 				state.current_battle->spawnUnit(state, aliens, {&state, "AGENTTYPE_BRAINSUCKER"},
-				                                i->position, {0, 1}, BodyState::Throwing);
+				                                spawnPos, {0, 1}, BodyState::Throwing);
 				i->die(state, false);
 				state.current_battle->checkMissionEnd(state, false, true);
 			}
