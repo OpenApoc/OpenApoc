@@ -3669,15 +3669,20 @@ void BattleUnit::updateFiring(GameState &state, sp<AEquipment> &weaponLeft,
 				                                                 targetVelocity * timeToImpact);
 			}
 
+			auto inFrontalArc = [this](const Vec3<float> &vector)
+			{
+				// Target straight above or below has no horizontal direction to compare
+				return glm::length(vector) < 0.01f ||
+				       glm::angle(glm::normalize(vector),
+				                  glm::normalize(Vec3<float>{facing.x, facing.y, 0})) < M_PI / 2;
+			};
 			auto targetVector = targetPosAdjusted - muzzleLocation;
 			targetVector = {targetVector.x, targetVector.y, 0.0f};
 			// If we meddled with target position see that we didn't break stuff
 			if (targetPosAdjusted != targetPosition)
 			{
 				// Target must be within frontal arc, must have LOF to target
-				if (glm::angle(glm::normalize(targetVector),
-				               glm::normalize(Vec3<float>{facing.x, facing.y, 0})) >= M_PI / 2 ||
-				    !hasLineToPosition(targetPosAdjusted))
+				if (!inFrontalArc(targetVector) || !hasLineToPosition(targetPosAdjusted))
 				{
 					// Try firing at unit itself if we can't fire at the leading point
 					targetPosAdjusted = targetPosition;
@@ -3687,8 +3692,7 @@ void BattleUnit::updateFiring(GameState &state, sp<AEquipment> &weaponLeft,
 			}
 
 			// Target must be within frontal arc, must have LOF to if unit
-			if (glm::angle(glm::normalize(targetVector),
-			               glm::normalize(Vec3<float>{facing.x, facing.y, 0})) < M_PI / 2)
+			if (inFrontalArc(targetVector))
 			{
 				if (targetingMode == TargetingMode::Unit &&
 				    (state.current_battle->visibleEnemies[owner].find(targetUnit) ==
