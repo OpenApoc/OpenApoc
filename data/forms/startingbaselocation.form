@@ -13,11 +13,11 @@
       </label>
       <scroll id="BUILDINGS_SCROLL">
         <position x="450" y="60"/>
-        <size width="16" height="198"/>
+        <size width="16" height="202"/>
       </scroll>
       <listbox id="BUILDINGS" scrollbarid="BUILDINGS_SCROLL">
         <position x="16" y="44"/>
-        <size width="430" height="230"/>
+        <size width="430" height="234"/>
         <item size="24" spacing="2"/>
         <hovercolour r="148" g="148" b="148"/>
         <selcolour r="236" g="228" b="172"/>
@@ -32,7 +32,7 @@
       </graphicbutton>
       <graphicbutton id="BUILDINGS_SCROLL_DOWN" scrollnext="BUILDINGS_SCROLL">
         <tooltip text="Scroll Down" font="smallset"/>
-        <position x="449" y="258"/>
+        <position x="449" y="262"/>
         <size width="18" height="16"/>
         <image>BUTTON_SCROLL_DOWN_DEPRESSED</image>
         <imagedepressed>BUTTON_SCROLL_DOWN_DEPRESSED</imagedepressed>
