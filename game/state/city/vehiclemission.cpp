@@ -2730,12 +2730,19 @@ void VehicleMission::setPathTo(GameState &state, Vehicle &v, Vec3<int> target, i
 		if (maxIterations > (int)distance)
 		{
 			// If told to give up - cancel mission. Only non-UFO flyers are crashed so recovery
-			// can be initiated; ground vehicles and UFOs just stop and get a new mission
+			// can be initiated; ground vehicles and UFOs just stop and get a new mission.
+			// Another vehicle sitting on the target is a transient obstruction: let the caller
+			// retry instead of crashing.
 			if (giveUpIfInvalid)
 			{
 				cancelled = true;
-				if (v.type->type == VehicleType::Type::Flying)
+				if (v.type->type == VehicleType::Type::Flying &&
+				    adjustResult.reachability == Reachability::Reachable)
 				{
+					if (v.carriedVehicle)
+					{
+						v.dropCarriedVehicle(state);
+					}
 					v.setCrashed(state);
 				}
 				return;
