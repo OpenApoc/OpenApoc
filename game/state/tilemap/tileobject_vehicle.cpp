@@ -28,6 +28,19 @@ void TileObjectVehicle::draw(Renderer &r, TileTransform &transform, Vec2<float> 
 	           hostile);
 }
 
+sp<Image> TileObjectVehicle::getIsometricImage(const Vehicle &vehicle)
+{
+	if (vehicle.type->type == VehicleType::Type::UFO)
+	{
+		if (vehicle.crashed)
+		{
+			return vehicle.type->crashed_sprite;
+		}
+		return *vehicle.animationFrame;
+	}
+	return vehicle.type->directional_sprites.at(vehicle.banking).at(vehicle.direction);
+}
+
 void TileObjectVehicle::drawStatic(Renderer &r, sp<Vehicle> vehicle, TileTransform &transform,
                                    Vec2<float> screenPosition, TileViewMode mode, bool, int,
                                    bool friendly, bool hostile)
@@ -56,43 +69,26 @@ void TileObjectVehicle::drawStatic(Renderer &r, sp<Vehicle> vehicle, TileTransfo
 	{
 		case TileViewMode::Isometric:
 		{
-			sp<Image> closestImage;
-
-			if (vehicle->type->type == VehicleType::Type::UFO)
-			{
-				if (vehicle->crashed)
-				{
-					closestImage = vehicle->type->crashed_sprite;
-				}
-				else
-				{
-					closestImage = *vehicle->animationFrame;
-				}
-			}
-			else
-			{
-				closestImage =
-				    vehicle->type->directional_sprites.at(vehicle->banking).at(vehicle->direction);
-			}
+			sp<Image> closestImage = getIsometricImage(*vehicle);
 
 			if (!closestImage)
 			{
 				LogError("No image found for vehicle");
 				return;
 			}
+			// Whole pixels, so the sprite and its selection brackets move together
+			Vec2<float> imagePos = glm::floor(screenPosition - vehicle->type->image_offset);
 			if (vehicle->isCloaked())
 			{
-				r.drawTinted(closestImage, screenPosition - vehicle->type->image_offset,
-				             COLOUR_TRANSPARENT);
+				r.drawTinted(closestImage, imagePos, COLOUR_TRANSPARENT);
 			}
 			else if (vehicle->stunTicksRemaining > 0)
 			{
-				r.drawTinted(closestImage, screenPosition - vehicle->type->image_offset,
-				             COLOUR_STUNNED);
+				r.drawTinted(closestImage, imagePos, COLOUR_STUNNED);
 			}
 			else
 			{
-				r.draw(closestImage, screenPosition - vehicle->type->image_offset);
+				r.draw(closestImage, imagePos);
 			}
 			break;
 		}
