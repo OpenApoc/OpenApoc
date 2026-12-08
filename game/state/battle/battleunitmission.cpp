@@ -1813,8 +1813,10 @@ void BattleUnitMission::start(GameState &state, BattleUnit &u)
 					cancelled = true;
 					return;
 				}
-				// Teleportation requires full teleporter ammo
-				if (item->ammo != item->type->max_ammo)
+				// Teleportation uses charge by the distance, as in the pre-release beta (the
+				// release needs a full charge and empties it)
+				const int charge = u.getTeleporterCharge(targetLocation);
+				if (item->ammo < charge)
 				{
 					cancelled = true;
 					return;
@@ -1833,7 +1835,7 @@ void BattleUnitMission::start(GameState &state, BattleUnit &u)
 				}
 
 				// Process item
-				item->ammo = 0;
+				item->ammo -= charge;
 				item = nullptr;
 
 				// Teleport unit

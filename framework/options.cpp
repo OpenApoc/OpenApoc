@@ -172,6 +172,7 @@ void dumpOptionsToLog()
 
 	dumpOption(saveDirOption);
 	dumpOption(packSaveOption);
+	dumpOption(battleAIDirOption);
 
 	dumpOption(skipIntroOption);
 	dumpOption(loadGameOption);
@@ -518,6 +519,9 @@ ConfigOptionString defaultTooltipFont("Forms", "TooltipFont", tr("The default to
 ConfigOptionString saveDirOption("Game.Save", "Directory", tr("Directory containing saved games"),
                                  "./saves");
 ConfigOptionBool packSaveOption("Game.Save", "Pack", tr("Pack saved games into a zip"), true);
+ConfigOptionString battleAIDirOption("Game.BattleAI", "Directory",
+                                     tr("Directory holding what the battle AI has learned"),
+                                     "./battleai");
 
 ConfigOptionBool skipIntroOption("Game", "SkipIntro", tr("Skip intro video"), false);
 ConfigOptionString loadGameOption("Game", "Load", tr("Path to save game to load at startup"), "");
