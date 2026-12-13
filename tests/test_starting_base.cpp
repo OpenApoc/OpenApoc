@@ -282,6 +282,11 @@ void checkSiteData()
 	extra->base_layout = original.front()->base_layout;
 	extra->city = original.front()->city;
 	extra->owner = original.front()->owner;
+	// The initCity-derived members: a real building gets these from its
+	// own exit scenery, which this synthetic one does not have.
+	extra->crewQuarters = original.front()->crewQuarters;
+	extra->carEntranceLocation = original.front()->carEntranceLocation;
+	extra->landingPadLocations = original.front()->landingPadLocations;
 	city->buildings.emplace_back(state.get(), newId);
 	state->buildings[newId] = extra;
 	auto eligible = state->getStartingBaseBuildings();
