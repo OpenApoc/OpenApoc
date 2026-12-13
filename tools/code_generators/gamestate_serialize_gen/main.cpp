@@ -138,7 +138,7 @@ void writeSource(std::ofstream &out, const StateDefinition &state)
 			}
 			else
 			{
-				out << "\tif (obj." << member.first << " != ref." << member.first << ")"
+				out << "\tif (!compare(obj." << member.first << ", ref." << member.first << "))"
 				    << serializeFn << "(node->" << newNodeFn << "(\"" << member.first << "\"), obj."
 				    << member.first << ", ref." << member.first << ");\n";
 			}
@@ -153,7 +153,8 @@ void writeSource(std::ofstream &out, const StateDefinition &state)
 
 		for (auto &member : object.members)
 		{
-			out << "\tif (a." << member.first << " != b." << member.first << ") { return false;}\n";
+			out << "\tif (!compare(a." << member.first << ", b." << member.first
+			    << ")) { return false;}\n";
 		}
 
 		out << "\treturn true;\n}\n";
