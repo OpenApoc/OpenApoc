@@ -799,11 +799,9 @@ void serializeIn(const GameState *, SerializationNode *node, sp<UnitAI> &ai);
 void serializeIn(const GameState *, SerializationNode *node, sp<TacticalAI> &ai);
 
 void serializeOut(SerializationNode *node, const sp<UnitAI> &ptr, const sp<UnitAI> &ref);
-bool operator==(const UnitAI &a, const UnitAI &b);
-bool operator!=(const UnitAI &a, const UnitAI &b);
+bool compare(const UnitAI &a, const UnitAI &b);
 
 void serializeOut(SerializationNode *node, const sp<TacticalAI> &ptr, const sp<TacticalAI> &ref);
-bool operator==(const TacticalAI &a, const TacticalAI &b);
-bool operator!=(const TacticalAI &a, const TacticalAI &b);
+bool compare(const TacticalAI &a, const TacticalAI &b);
 
 } // namespace OpenApoc

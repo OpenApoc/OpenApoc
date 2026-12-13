@@ -334,7 +334,7 @@ void serializeOut(SerializationNode *node, const sp<UnitAI> &ptr, const sp<UnitA
 	}
 }
 
-bool operator==(const UnitAI &a, const UnitAI &b)
+bool compare(const UnitAI &a, const UnitAI &b)
 {
 	if (a.type != b.type)
 	{
@@ -346,37 +346,36 @@ bool operator==(const UnitAI &a, const UnitAI &b)
 		{
 			const UnitAILowMorale &ca = static_cast<const UnitAILowMorale &>(a);
 			const UnitAILowMorale &cb = static_cast<const UnitAILowMorale &>(b);
-			return ca == cb;
+			return compare(ca, cb);
 		}
 		case UnitAI::Type::Default:
 		{
 			const UnitAIDefault &ca = static_cast<const UnitAIDefault &>(a);
 			const UnitAIDefault &cb = static_cast<const UnitAIDefault &>(b);
-			return ca == cb;
+			return compare(ca, cb);
 		}
 		case UnitAI::Type::Behavior:
 		{
 			const UnitAIBehavior &ca = static_cast<const UnitAIBehavior &>(a);
 			const UnitAIBehavior &cb = static_cast<const UnitAIBehavior &>(b);
-			return ca == cb;
+			return compare(ca, cb);
 		}
 		case UnitAI::Type::Vanilla:
 		{
 			const UnitAIVanilla &ca = static_cast<const UnitAIVanilla &>(a);
 			const UnitAIVanilla &cb = static_cast<const UnitAIVanilla &>(b);
-			return ca == cb;
+			return compare(ca, cb);
 		}
 		case UnitAI::Type::Hardcore:
 		{
 			const UnitAIHardcore &ca = static_cast<const UnitAIHardcore &>(a);
 			const UnitAIHardcore &cb = static_cast<const UnitAIHardcore &>(b);
-			return ca == cb;
+			return compare(ca, cb);
 		}
 	}
 	LogError("Unsupported comparison for UserAI type {0}", (int)a.type);
 	return false;
 }
-bool operator!=(const UnitAI &a, const UnitAI &b) { return !(a == b); }
 
 void serializeOut(SerializationNode *node, const sp<TacticalAI> &ptr, const sp<TacticalAI> &ref)
 {
@@ -395,7 +394,7 @@ void serializeOut(SerializationNode *node, const sp<TacticalAI> &ptr, const sp<T
 	}
 }
 
-bool operator==(const TacticalAI &a, const TacticalAI &b)
+bool compare(const TacticalAI &a, const TacticalAI &b)
 {
 	if (a.type != b.type)
 	{
@@ -407,13 +406,12 @@ bool operator==(const TacticalAI &a, const TacticalAI &b)
 		{
 			const TacticalAIVanilla &ca = static_cast<const TacticalAIVanilla &>(a);
 			const TacticalAIVanilla &cb = static_cast<const TacticalAIVanilla &>(b);
-			return ca == cb;
+			return compare(ca, cb);
 		}
 	}
 	LogError("Unsupported comparison for Tactical type {0}", (int)a.type);
 	return false;
 }
-bool operator!=(const TacticalAI &a, const TacticalAI &b) { return !(a == b); }
 
 bool GameState::saveGame(const UString &path, bool pack, bool pretty)
 {

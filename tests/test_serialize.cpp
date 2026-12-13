@@ -38,7 +38,7 @@ bool test_gamestate_serialization_roundtrip(OpenApoc::sp<OpenApoc::GameState> st
 
 #if 0
 	// FIXME: This isn't reliable due to undefined order of containers
-	if (*state != *read_gamestate)
+	if (!OpenApoc::compare(*state, *read_gamestate))
 #endif
 	if (0)
 	{
@@ -101,7 +101,7 @@ int main(int argc, char **argv)
 
 	{
 		auto state2 = OpenApoc::mksp<OpenApoc::GameState>();
-		if (*state != *state2)
+		if (!OpenApoc::compare(*state, *state2))
 		{
 			LogError("Empty gamestate failed comparison");
 			return EXIT_FAILURE;
