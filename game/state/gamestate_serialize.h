@@ -78,12 +78,13 @@ namespace OpenApoc
 
 static const UString DELETE_OP_ATTRIBUTE = "delete";
 
-// Value comparison of serialized state: follows sp<> to the objects and compares containers
+// Value comparison of serialized state: follows sp<>/up<> to the objects and compares containers
 // element by element with compare(). operator== on sp<> keeps its std meaning (pointer identity).
 // Every overload is declared before any is defined, so the recursion through nested containers
 // finds them all regardless of the element types' namespaces.
 template <typename T> bool compare(const T &a, const T &b);
 template <typename T> bool compare(const sp<T> &a, const sp<T> &b);
+template <typename T> bool compare(const up<T> &a, const up<T> &b);
 template <typename T> bool compare(const StateRefMap<T> &a, const StateRefMap<T> &b);
 template <typename A, typename B> bool compare(const std::pair<A, B> &a, const std::pair<A, B> &b);
 template <typename T, typename Alloc>
@@ -104,6 +105,19 @@ template <typename Range> bool compareRange(const Range &a, const Range &b)
 template <typename T> bool compare(const T &a, const T &b) { return a == b; }
 
 template <typename T> bool compare(const sp<T> &a, const sp<T> &b)
+{
+	if (a.get() == b.get())
+	{
+		return true;
+	}
+	if (!a || !b)
+	{
+		return false;
+	}
+	return compare(*a, *b);
+}
+
+template <typename T> bool compare(const up<T> &a, const up<T> &b)
 {
 	if (a.get() == b.get())
 	{
