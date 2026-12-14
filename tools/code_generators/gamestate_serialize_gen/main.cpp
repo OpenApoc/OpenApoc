@@ -23,9 +23,7 @@ void writeHeader(std::ofstream &out, const StateDefinition &state)
 		    << " &obj);\n";
 		out << "void serializeOut(SerializationNode* node, const " << object.name << " &obj, const "
 		    << object.name << " &ref);\n";
-		out << "bool operator==(const " << object.name << " &a, const " << object.name << " &b);\n";
-		out << "bool operator!=(const " << object.name << " &a, const " << object.name
-		    << " &b);\n\n";
+		out << "bool compare(const " << object.name << " &a, const " << object.name << " &b);\n\n";
 	}
 
 	for (auto &e : state.enums)
@@ -58,9 +56,7 @@ void writeSource(std::ofstream &out, const StateDefinition &state)
 		    << " &obj);\n";
 		out << "inline void serializeOut(SerializationNode* node, const " << object.name
 		    << " &obj, const " << object.name << " &ref);\n";
-		out << "inline bool operator==(const " << object.name << " &a, const " << object.name
-		    << " &b);\n";
-		out << "inline bool operator!=(const " << object.name << " &a, const " << object.name
+		out << "inline bool compare(const " << object.name << " &a, const " << object.name
 		    << " &b);\n\n";
 	}
 
@@ -138,7 +134,7 @@ void writeSource(std::ofstream &out, const StateDefinition &state)
 			}
 			else
 			{
-				out << "\tif (obj." << member.first << " != ref." << member.first << ")"
+				out << "\tif (!compare(obj." << member.first << ", ref." << member.first << "))"
 				    << serializeFn << "(node->" << newNodeFn << "(\"" << member.first << "\"), obj."
 				    << member.first << ", ref." << member.first << ");\n";
 			}
@@ -148,20 +144,16 @@ void writeSource(std::ofstream &out, const StateDefinition &state)
 
 		if (object.external == false)
 			out << "inline\n";
-		out << "bool operator==(const " << object.name << " &a [[maybe_unused]], const "
-		    << object.name << " &b [[maybe_unused]])\n{\n";
+		out << "bool compare(const " << object.name << " &a [[maybe_unused]], const " << object.name
+		    << " &b [[maybe_unused]])\n{\n";
 
 		for (auto &member : object.members)
 		{
-			out << "\tif (a." << member.first << " != b." << member.first << ") { return false;}\n";
+			out << "\tif (!compare(a." << member.first << ", b." << member.first
+			    << ")) { return false;}\n";
 		}
 
 		out << "\treturn true;\n}\n";
-
-		if (object.external == false)
-			out << "inline\n";
-		out << "bool operator!=(const " << object.name << " &a, const " << object.name
-		    << " &b)\n{\n\treturn !(a == b);\n}\n";
 	}
 
 	for (auto &e : state.enums)
