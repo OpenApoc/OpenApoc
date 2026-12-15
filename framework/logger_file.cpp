@@ -11,14 +11,26 @@ namespace OpenApoc
 namespace
 {
 
-LogFunction previousFunction; // To allow chaining log functions
+// Intentionally leaked, like the logger state itself: static destructors may still log at
+// exit, after a plain static stream or callback could already have been destroyed.
+// Every line ends with std::endl, so nothing is left unflushed.
+struct FileLoggerState
+{
+	LogFunction previousFunction; // To allow chaining log functions
+	LogLevel fileLogLevel = LogLevel::Nothing;
+	LogLevel backtraceLogLevel = LogLevel::Nothing;
+	std::ofstream logFile;
+};
 
-LogLevel fileLogLevel = LogLevel::Nothing;
-LogLevel backtraceLogLevel = LogLevel::Nothing;
-std::ofstream logFile;
+FileLoggerState &getFileLoggerState()
+{
+	static auto *state = new FileLoggerState();
+	return *state;
+}
 
 void FileLogFunction(LogLevel level, UString prefix, const UString &text)
 {
+	auto &[previousFunction, fileLogLevel, backtraceLogLevel, logFile] = getFileLoggerState();
 	previousFunction(level, prefix, text);
 	auto flush = false;
 	if (level <= fileLogLevel)
@@ -63,6 +75,7 @@ void FileLogFunction(LogLevel level, UString prefix, const UString &text)
 void enableFileLogger(const char *outputFile)
 {
 	LogAssert(outputFile);
+	auto &[previousFunction, fileLogLevel, backtraceLogLevel, logFile] = getFileLoggerState();
 	logFile.open(outputFile);
 	if (!logFile.good())
 	{

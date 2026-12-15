@@ -12,14 +12,20 @@ namespace OpenApoc
 namespace
 {
 
-LogFunction previousFunction; // To allow chaining log functions
+// To allow chaining log functions. Intentionally leaked, like the logger state itself:
+// static destructors may still log at exit, after a plain static could be destroyed.
+LogFunction &previousFunction()
+{
+	static auto *function = new LogFunction();
+	return *function;
+}
 
 std::atomic<SDL_Window *> parentWindow = nullptr;
 LogLevel dialogLogLevel = LogLevel::Nothing;
 
 void SDLDialogLogFunction(LogLevel level, UString prefix, const UString &text)
 {
-	previousFunction(level, prefix, text);
+	previousFunction()(level, prefix, text);
 	if (level > dialogLogLevel)
 	{
 		return;
@@ -40,7 +46,7 @@ void enableSDLDialogLogger(SDL_Window *win)
 	}
 	parentWindow = win;
 	dialogLogLevel = (LogLevel)Options::dialogLogLevelOption.get();
-	previousFunction = getLogCallback();
+	previousFunction() = getLogCallback();
 	setLogCallback(SDLDialogLogFunction);
 }
 
