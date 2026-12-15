@@ -210,6 +210,13 @@ void Battle::initBattle(GameState &state, bool first)
 	// On first run, init support links and items, do visibility and pathfinding, reset AI
 	if (!first)
 	{
+		// Vision is only updated on events (moving, turning, stance changes), so a save may
+		// hold a stale view, e.g. an enemy in plain sight that stays invisible until something
+		// happens to trigger a refresh. Recalculate it from the loaded positions.
+		for (auto &u : units)
+		{
+			u.second->refreshUnitVision(state);
+		}
 		return;
 	}
 	initialMapPartRemoval(state);
