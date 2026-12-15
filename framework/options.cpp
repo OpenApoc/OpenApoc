@@ -97,6 +97,7 @@ void dumpOptionsToLog()
 	dumpOption(optionPauseOnAgentPsiOver);
 
 	dumpOption(optionDebugCommandsVisible);
+	dumpOption(optionBattleHostileCounter);
 	dumpOption(optionUFODamageModel);
 	dumpOption(optionInstantExplosionDamage);
 	dumpOption(optionGravliftSounds);
@@ -337,6 +338,9 @@ ConfigOptionBool optionPauseOnAgentPsiOver("Notifications.Battle", "AgentPsiOver
                                            tr("Unit freed from Psionic control"), true);
 ConfigOptionBool optionDebugCommandsVisible("OpenApoc.NewFeature", "DebugCommandsVisible",
                                             tr("Show the debug commands on screen"), true);
+ConfigOptionBool optionBattleHostileCounter(
+    "OpenApoc.NewFeature", "BattleHostileCounter",
+    tr("Show hostile counts (active, unconscious, killed) in the battlescape"), false);
 ConfigOptionBool optionUFODamageModel("OpenApoc.NewFeature", "UFODamageModel",
                                       tr("X-Com 1 Damage model (0-200%)"), false);
 ConfigOptionBool optionInstantExplosionDamage("OpenApoc.NewFeature", "InstantExplosionDamage",
