@@ -72,16 +72,25 @@ int BitmapFont::getEstimateCharacters(int FitInWidth) const
 
 sp<PaletteImage> BitmapFont::getGlyph(char32_t codepoint)
 {
-	if (fontbitmaps.find(codepoint) == fontbitmaps.end())
+	auto it = fontbitmaps.find(codepoint);
+	if (it != fontbitmaps.end())
 	{
-		// FIXME: Hack - assume all missing glyphs are spaces
-		// TODO: Fallback fonts?
+		return it->second;
+	}
+	// FIXME: Hack - assume all missing glyphs are spaces
+	// TODO: Fallback fonts?
+	// Missing glyphs are not added to fontbitmaps, so hasGlyph() keeps telling them apart
+	if (missingGlyphs.insert(codepoint).second)
+	{
 		LogWarning("Font {0} missing glyph for character \"{1}\" (codepoint {2})", this->getName(),
 		           to_ustring(std::u32string(1, codepoint)), static_cast<uint32_t>(codepoint));
-		auto missingGlyph = this->getGlyph(to_char32(' '));
-		fontbitmaps.emplace(codepoint, missingGlyph);
 	}
-	return fontbitmaps[codepoint];
+	return this->getGlyph(to_char32(' '));
+}
+
+bool BitmapFont::hasGlyph(char32_t codepoint) const
+{
+	return fontbitmaps.find(codepoint) != fontbitmaps.end();
 }
 
 sp<Palette> BitmapFont::getPalette() const { return this->palette; }
