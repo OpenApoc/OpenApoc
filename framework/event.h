@@ -68,6 +68,8 @@ typedef struct FrameworkMouseEvent
 	int DeltaX;
 	int DeltaY;
 	int Button;
+	// Number of consecutive clicks for button events (1 = single click, 2 = double click, ...)
+	int Clicks = 0;
 } FrameworkMouseEvent;
 
 typedef struct FrameworkFingerEvent
