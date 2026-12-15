@@ -58,25 +58,8 @@ class UnitAIVanilla : public UnitAI
 	void raiseFlags(GameState &state, BattleUnit &u);
 	void clearFlags(GameState &state, BattleUnit &u);
 
-	// Calculate AI's next decision in case no enemy is engaged
-	// Return values are decision, priority, ticks until re-think
-	std::tuple<AIDecision, float, unsigned> thinkGreen(GameState &state, BattleUnit &u);
-	// Calculate AI's next decision in case enemy is engaged (attacking)
-	// Return values are decision, priority, ticks until re-think
-	std::tuple<AIDecision, float, unsigned> thinkRed(GameState &state, BattleUnit &u);
-
 	std::tuple<AIDecision, float, unsigned> getAttackDecision(GameState &state, BattleUnit &u);
 
-	std::tuple<AIDecision, float, unsigned> getWeaponDecision(GameState &state, BattleUnit &u,
-	                                                          sp<AEquipment> e,
-	                                                          StateRef<BattleUnit> target);
-	std::tuple<AIDecision, float, unsigned> getPsiDecision(GameState &state, BattleUnit &u,
-	                                                       sp<AEquipment> e,
-	                                                       StateRef<BattleUnit> target,
-	                                                       PsiStatus status) const;
-	std::tuple<AIDecision, float, unsigned> getGrenadeDecision(GameState &state, BattleUnit &u,
-	                                                           sp<AEquipment> e,
-	                                                           StateRef<BattleUnit> target);
 	std::tuple<AIDecision, float, unsigned> getBrainsuckerDecision(GameState &state, BattleUnit &u);
 	std::tuple<AIDecision, float, unsigned> getSuicideDecision(GameState &state, BattleUnit &u);
 };
