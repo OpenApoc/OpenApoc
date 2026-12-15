@@ -23,6 +23,8 @@ class TextEdit : public Control
 	sp<BitmapFont> font;
 	bool editing;
 	U32String allowedCharacters;
+	bool allowFontCharacters = false;
+	bool isCharacterAllowed(char32_t c) const;
 	size_t textMaxLength = std::string::npos;
 	void raiseEvent(FormEventType Type);
 
@@ -48,6 +50,9 @@ class TextEdit : public Control
 	void setTextMaxSize(size_t length);
 	// set to empty string to allow everything
 	void setAllowedCharacters(const UString &allowedCharacters);
+	// Also allow any non-ASCII character the font has a glyph for (e.g. Cyrillic or accented
+	// letters), in addition to the allowed characters
+	void setAllowFontCharacters(bool allow);
 
 	sp<BitmapFont> getFont() const;
 	void setFont(sp<BitmapFont> NewFont);
