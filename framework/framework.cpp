@@ -606,6 +606,7 @@ void Framework::translateSdlEvents()
 				fwE->mouse().WheelVertical = 0;
 				fwE->mouse().WheelHorizontal = 0;
 				fwE->mouse().Button = SDL_BUTTON(e.button.button);
+				fwE->mouse().Clicks = e.button.clicks;
 				pushEvent(up<Event>(fwE));
 				break;
 			case SDL_MOUSEBUTTONUP:
@@ -617,6 +618,7 @@ void Framework::translateSdlEvents()
 				fwE->mouse().WheelVertical = 0;
 				fwE->mouse().WheelHorizontal = 0;
 				fwE->mouse().Button = SDL_BUTTON(e.button.button);
+				fwE->mouse().Clicks = e.button.clicks;
 				pushEvent(up<Event>(fwE));
 				break;
 			case SDL_FINGERDOWN:

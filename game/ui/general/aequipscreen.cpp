@@ -455,7 +455,7 @@ void AEquipScreen::eventOccurred(Event *e)
 		// Picking up items
 		if (e->type() == EVENT_MOUSE_DOWN && !this->draggedEquipment)
 		{
-			handleItemPickup({e->mouse().X, e->mouse().Y});
+			handleItemPickup({e->mouse().X, e->mouse().Y}, e->mouse().Clicks >= 2);
 		}
 
 		// Placing items
@@ -557,8 +557,13 @@ void AEquipScreen::render()
 
 bool AEquipScreen::isTransition() { return false; }
 
-void AEquipScreen::handleItemPickup(Vec2<int> mousePos)
+void AEquipScreen::handleItemPickup(Vec2<int> mousePos, bool doubleClick)
 {
+	// Immediate action (put on the agent, or back into the inventory): Shift+click or double-click.
+	// The first click of a double-click only picks the item up and drops it back in place.
+	bool immediateAction = (modifierLShift || modifierRShift || doubleClick) &&
+	                       config().getBool("OpenApoc.NewFeature.AdvancedInventoryControls");
+
 	// Expecting to have an agent
 	auto currentAgent = selectedAgents.front();
 
@@ -573,8 +578,7 @@ void AEquipScreen::handleItemPickup(Vec2<int> mousePos)
 		updateAgentControl(currentAgent);
 
 		// Immediate action: put at the ground
-		if ((modifierLShift || modifierRShift) &&
-		    config().getBool("OpenApoc.NewFeature.AdvancedInventoryControls"))
+		if (immediateAction)
 		{
 			handleItemPlacement(false);
 		}
@@ -599,8 +603,7 @@ void AEquipScreen::handleItemPickup(Vec2<int> mousePos)
 			refreshInventoryItems();
 
 			// Immediate action: try put in the agent
-			if ((modifierLShift || modifierRShift) &&
-			    config().getBool("OpenApoc.NewFeature.AdvancedInventoryControls"))
+			if (immediateAction)
 			{
 				handleItemPlacement(true);
 			}

@@ -286,6 +286,12 @@ void VEquipScreen::eventOccurred(Event *e)
 	{
 		Vec2<int> mousePos{e->mouse().X, e->mouse().Y};
 
+		// Immediate action (put on the vehicle, or back to the base): Shift+click or
+		// double-click. The first click of a double-click only picks the item up and drops it
+		// back in place.
+		bool immediateAction = (modifierLShift || modifierRShift || e->mouse().Clicks >= 2) &&
+		                       config().getBool("OpenApoc.NewFeature.AdvancedInventoryControls");
+
 		// Check if we're over any equipment in the paper doll
 		auto mouseSlotPos = this->paperDoll->getSlotPositionFromScreenPosition(mousePos);
 		auto equipment =
@@ -309,7 +315,12 @@ void VEquipScreen::eventOccurred(Event *e)
 
 			// FIXME: base->addBackToInventory(item); vehicle->unequip(item);
 			this->draggedEquipment = equipment->type;
-			this->draggedEquipmentOffset = {0, 0};
+			// Keep the grab point, so that a plain click drops the item back where it was
+			// (the same calculation as when it is dropped on mouse up)
+			auto paperDollControl = form->findControlTyped<Graphic>("PAPER_DOLL");
+			this->draggedEquipmentOffset = paperDollControl->getLocationOnScreen() +
+			                               equipment->equippedPosition * EQUIP_GRID_SLOT_SIZE -
+			                               mousePos;
 
 			// Return the equipment to the inventory
 			this->selected->removeEquipment(equipment);
@@ -317,8 +328,7 @@ void VEquipScreen::eventOccurred(Event *e)
 			this->paperDoll->updateEquipment();
 
 			// Immediate action: put to the base
-			if ((modifierLShift || modifierRShift) &&
-			    config().getBool("OpenApoc.NewFeature.AdvancedInventoryControls"))
+			if (immediateAction)
 			{
 				this->draggedEquipment = nullptr;
 			}
@@ -335,8 +345,7 @@ void VEquipScreen::eventOccurred(Event *e)
 				this->draggedEquipmentOffset = pair.first.p0 - mousePos;
 
 				// Immediate action: try put on vehicle
-				if ((modifierLShift || modifierRShift) &&
-				    config().getBool("OpenApoc.NewFeature.AdvancedInventoryControls"))
+				if (immediateAction)
 				{
 					if (!draggedEquipment->research_dependency.satisfied())
 					{
