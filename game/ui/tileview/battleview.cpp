@@ -3599,6 +3599,15 @@ bool BattleView::handleKeyDown(Event *e)
 
 void BattleView::handleMouseScroll(Event *e)
 {
+	// A trackpad two-finger swipe scrolls the map; a mouse wheel keeps changing the level
+	if (e->mouse().WheelSmooth && config().getBool("OpenApoc.NewFeature.BattlescapeTrackpadScroll"))
+	{
+		// Screen pixels per wheel step, the same as in the cityscape
+		constexpr float wheelScrollDistance = 16.0f;
+		moveViewByScreenDelta({e->mouse().WheelPreciseHorizontal * wheelScrollDistance,
+		                       -e->mouse().WheelPreciseVertical * wheelScrollDistance});
+		return;
+	}
 	if (config().getBool("OpenApoc.NewFeature.BattlescapeVertScroll"))
 	{
 		int wheelDelta = e->mouse().WheelVertical;
