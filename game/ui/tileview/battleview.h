@@ -5,6 +5,7 @@
 #include "game/ui/tileview/battletileview.h"
 #include "library/colour.h"
 #include "library/sp.h"
+#include <map>
 
 namespace OpenApoc
 {
@@ -194,6 +195,10 @@ class BattleView : public BattleTileView
 
 	sp<Image> pauseIcon;
 	int pauseIconTimer = 0;
+
+	// Debug table of hostile units; rendered strings are cached by text
+	std::map<UString, sp<Image>> hostileCounterImages;
+	void renderHostileCounter(int offsetY);
 
 	void openAgentInventory();
 
