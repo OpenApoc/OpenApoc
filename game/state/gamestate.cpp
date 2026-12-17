@@ -36,6 +36,7 @@
 #include "game/state/shared/organisation.h"
 #include "game/state/shared/projectile.h"
 #include "game/state/tilemap/tilemap.h"
+#include "game/state/tilemap/tileobject_projectile.h"
 #include "game/state/tilemap/tileobject_vehicle.h"
 #include "library/strings_format.h"
 #include <algorithm>
@@ -140,6 +141,29 @@ StateRef<Organisation> GameState::getGovernment() { return this->government; }
 const StateRef<Organisation> &GameState::getCivilian() const { return this->civilian; }
 StateRef<Organisation> GameState::getCivilian() { return this->civilian; }
 
+namespace
+{
+void dropProjectilesOfFirer(City &city, const UString &firerId)
+{
+	for (auto it = city.projectiles.begin(); it != city.projectiles.end();)
+	{
+		if ((*it)->firerVehicle.id == firerId)
+		{
+			if ((*it)->tileObject)
+			{
+				(*it)->tileObject->removeFromMap();
+				(*it)->tileObject.reset();
+			}
+			it = city.projectiles.erase(it);
+		}
+		else
+		{
+			++it;
+		}
+	}
+}
+} // namespace
+
 void GameState::initState()
 {
 	if (current_battle)
@@ -164,6 +188,26 @@ void GameState::initState()
 					}
 					break;
 				}
+			}
+		}
+	}
+	for (auto &c : this->cities)
+	{
+		for (auto it = c.second->projectiles.begin(); it != c.second->projectiles.end();)
+		{
+			auto &p = *it;
+			if (!p->trackedVehicle.id.empty() && !vehicles.count(p->trackedVehicle.id))
+			{
+				p->trackedVehicle.clear();
+				p->turnRate = 0;
+			}
+			if (!p->firerVehicle.id.empty() && !vehicles.count(p->firerVehicle.id))
+			{
+				it = c.second->projectiles.erase(it);
+			}
+			else
+			{
+				++it;
 			}
 		}
 	}
@@ -1074,6 +1118,10 @@ void OpenApoc::GameState::cleanUpDeathNote()
 		for (auto &name : this->vehiclesDeathNote)
 		{
 			vehicles.erase(name);
+			for (auto &c : cities)
+			{
+				dropProjectilesOfFirer(*c.second, name);
+			}
 
 			// Remove vehicle from selection
 			for (const auto &[cityId, city] : cities)
