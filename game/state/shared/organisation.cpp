@@ -1109,19 +1109,21 @@ void Organisation::RaidMission::execute(GameState &state, StateRef<City> city,
 		{
 			// Initialize the map
 			std::map<StateRef<VehicleType>, std::list<StateRef<Vehicle>>> availableVehicles;
+			int availableVehicleCount = 0;
 
 			// Search for available vehicles
 			for (auto &b : owner->buildings)
 			{
-				if (b->city != city)
+				if (b->city != city || !b->isAlive())
 				{
 					continue;
 				}
 
 				for (auto &v : b->currentVehicles)
 				{
-					if (v->owner == owner)
+					if (v->owner == owner && v->canDamageBuilding(target))
 					{
+						availableVehicleCount++;
 						auto mapIterator = availableVehicles.find(v->type);
 						if (mapIterator != availableVehicles.end())
 						{
@@ -1138,8 +1140,12 @@ void Organisation::RaidMission::execute(GameState &state, StateRef<City> city,
 
 			StateRef<Vehicle> firstVehicleSent;
 
-			int requiredVehicleCount =
-			    (owner->buildings.size() + availableVehicles.size() - 1) / owner->buildings.size();
+			int requiredVehicleCount = 0;
+			if (!owner->buildings.empty())
+			{
+				requiredVehicleCount =
+				    (owner->buildings.size() + availableVehicleCount - 1) / owner->buildings.size();
+			}
 
 			if (requiredVehicleCount > state.organisation_raid_rules.max_attack_vehicles)
 			{
@@ -1285,7 +1291,7 @@ void Organisation::RecurringMission::execute(GameState &state, StateRef<City> ci
 	std::map<sp<Building>, std::list<StateRef<Vehicle>>> availableVehicles;
 	for (auto &b : owner->buildings)
 	{
-		if (b->city != city)
+		if (b->city != city || !b->isAlive())
 		{
 			continue;
 		}
