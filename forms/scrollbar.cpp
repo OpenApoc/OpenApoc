@@ -137,6 +137,12 @@ void ScrollBar::eventOccured(Event *e)
 			capture = false;
 		}
 
+		// The mouse up event is missed if another stage (e.g. a message box) opened during the drag
+		if (e->forms().EventFlag == FormEventType::MouseMove && e->forms().MouseInfo.Button == 0)
+		{
+			capture = false;
+		}
+
 		if (e->forms().EventFlag == FormEventType::MouseMove && capture)
 		{
 			this->setValue(static_cast<int>(mousePosition / segmentsize) + Minimum);
