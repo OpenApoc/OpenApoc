@@ -30,9 +30,11 @@ WeeklyFundingScreen::~WeeklyFundingScreen() = default;
 
 void WeeklyFundingScreen::begin()
 {
-	// Validate that we can recieve funding
-	if (state->fundingTerminated)
+	// After funding has stopped there is no assessment any more; the week that stopped it still
+	// shows the reason, as in the original
+	if (state->fundingTerminated && state->fundingTerminationShown)
 	{
+		state->weekScore.reset();
 		fw().stageQueueCommand({StageCmd::Command::POP});
 		return;
 	}
@@ -49,33 +51,27 @@ void WeeklyFundingScreen::begin()
 	const auto government = state->getGovernment();
 	int currentIncome = state->previousWeekIncome;
 
-	if (government->isRelatedTo(player) == Organisation::Relation::Hostile)
+	if (state->fundingTerminated)
 	{
-		ratingDescription =
-		    tr("The Senate has declared total hostility to X-COM and there will be no further "
-		       "funding. Furthermore, the Senate will take any steps necessary to destroy the "
-		       "X-COM organization if it refuses to cease operation.");
-
-		currentIncome = 0;
-	}
-	else if (state->totalScore.getTotal() < -2400)
-	{
-		ratingDescription = tr("The Senate considers the performance of X-COM to be so abysmal "
-		                       "that it will cease funding from now on.");
+		state->fundingTerminationShown = true;
+		if (government->isRelatedTo(player) == Organisation::Relation::Hostile)
+		{
+			ratingDescription =
+			    tr("The Senate has declared total hostility to X-COM and there will be no further "
+			       "funding. Furthermore, the Senate will take any steps necessary to destroy the "
+			       "X-COM organization if it refuses to cease operation.");
+		}
+		else
+		{
+			ratingDescription = tr("The Senate considers the performance of X-COM to be so "
+			                       "abysmal that it will cease funding from now on.");
+		}
 
 		currentIncome = 0;
 	}
 	else
 	{
-		const int rating = state->weekScore.getTotal();
 		const int modifier = state->calculateFundingModifier();
-
-		int neutralRatingThreshold = 0;
-		if (!state->weekly_rating_rules.empty())
-		{
-			// last entry should be smallest positive value that gives funding increase
-			neutralRatingThreshold = state->weekly_rating_rules.back().first;
-		}
 
 		const int availableGovFunds = government->balance / 2;
 
@@ -87,15 +83,15 @@ void WeeklyFundingScreen::begin()
 			ratingDescription = tr("Unfortunately the Senate has to limit X-COM funding due to the "
 			                       "poor state of government finances.");
 		}
-		else if (rating < 0)
+		else if (modifier < 0)
 		{
 			ratingDescription = tr("The Senate is not pleased with the performance of X-COM and "
 			                       "has reduced funding accordingly.");
 		}
-		else if (rating > neutralRatingThreshold)
+		else if (modifier > 0)
 		{
-			ratingDescription = tr("The Senate has a favorable attitude to X-COM and has increased "
-			                       "funding accordingly.");
+			ratingDescription = tr("The Senate is pleased with the performance of X-COM and has "
+			                       "increased funding accordingly.");
 		}
 		else
 		{
