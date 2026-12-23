@@ -56,6 +56,7 @@
 #include "game/ui/city/baseselectscreen.h"
 #include "game/ui/city/bribescreen.h"
 #include "game/ui/city/buildingscreen.h"
+#include "game/ui/city/cityswitchscreen.h"
 #include "game/ui/city/diplomatictreatyscreen.h"
 #include "game/ui/city/infiltrationscreen.h"
 #include "game/ui/city/scorescreen.h"
@@ -2133,9 +2134,12 @@ void CityView::update()
 
 	// Switch dimensions
 	bool switchDimension = false;
-	// Switch dimension if new day in city and vehicles in alien dimension
-	if (day != state->gameTime.getDay())
+	const bool dayEnded = day != state->gameTime.getDay();
+	// Switch dimension if new day in city and vehicles in alien dimension; the alien dimension
+	// always ends at midnight (doc/alien-dimension-spec.md)
+	if (dayEnded)
 	{
+		switchDimension = state->current_city.id == "CITYMAP_ALIEN";
 		for (auto &v : state->vehicles)
 		{
 			if (state->current_city != v.second->city && v.second->owner == state->getPlayer())
@@ -2145,8 +2149,8 @@ void CityView::update()
 			}
 		}
 	}
-	// Switch dimension if no owned vehicle in alien dimension
-	if (state->current_city.id == "CITYMAP_ALIEN")
+	// Switch dimension if no owned vehicle in alien dimension (it ends at midnight regardless)
+	if (state->current_city.id == "CITYMAP_ALIEN" && !dayEnded)
 	{
 		switchDimension = true;
 		for (auto &v : state->vehicles)
@@ -2178,6 +2182,7 @@ void CityView::update()
 			{
 				if (switchDimension)
 				{
+					state->setCityClock(newCity.first == "CITYMAP_ALIEN", dayEnded);
 					state->setCurrentCity({state.get(), newCity.first});
 				}
 				else // Debug warping should not trigger research unlocks
@@ -2186,7 +2191,12 @@ void CityView::update()
 				}
 				auto cityView = mksp<CityView>(state);
 				cityView->DEBUG_FORCE_ALIEN_DIMENSION = DEBUG_FORCE_ALIEN_DIMENSION;
-				fw().stageQueueCommand({StageCmd::Command::REPLACEALL, cityView});
+				// The original shows a picture while it switches, then runs at slow speed
+				// (doc/alien-dimension-spec.md)
+				cityView->setUpdateSpeed(CityUpdateSpeed::Speed1);
+				fw().stageQueueCommand(
+				    {StageCmd::Command::REPLACEALL,
+				     mksp<CitySwitchScreen>(newCity.first == "CITYMAP_ALIEN", cityView)});
 				return;
 			}
 		}

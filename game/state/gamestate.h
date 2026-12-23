@@ -276,6 +276,9 @@ class GameState : public std::enable_shared_from_this<GameState>
 	void updateOrgFinances();
 	void weeklyPlayerUpdate();
 	int calculateFundingModifier() const;
+	// Sets the clock when the view switches city: the alien dimension plays part of a date first,
+	// then the human city plays the whole date (doc/alien-dimension-spec.md)
+	void setCityClock(bool toAlienDimension, bool dayEnded);
 
 	void logEvent(GameEvent *ev);
 
