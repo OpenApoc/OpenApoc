@@ -398,6 +398,60 @@ static bool test_daily_delta_unaffected(sp<GameState> state)
 	return true;
 }
 
+// Difficulty lowers the divisor of the hourly infiltration: it must not slow the aliens down.
+static bool test_infiltration_by_difficulty(sp<GameState> state)
+{
+	LogInfo("Testing infiltration by difficulty...");
+
+	auto org = state->getOrganisation("ORG_MEGAPOL");
+	const int oldDifficulty = state->difficulty;
+	const auto oldTime = state->gameTime;
+	const auto oldInfiltration = org->infiltrationValue;
+	const auto oldSpeed = org->infiltrationSpeed;
+
+	// This test loads the rules twice, so every building is in the list twice: keep only one
+	const auto oldBuildings = org->buildings;
+	auto building = oldBuildings.front();
+	org->buildings = {building};
+	const auto oldCrew = building->current_crew;
+	const auto oldBuildingSpeed = building->function->infiltrationSpeed;
+	StateRef<AgentType> alien = {state.get(), "AGENTTYPE_ANTHROPOD"};
+	const auto oldAlienSpeed = alien->infiltrationSpeed;
+
+	// 420 points in all, in an even hour
+	building->current_crew.clear();
+	building->current_crew[alien] = 420;
+	alien->infiltrationSpeed = 1;
+	building->function->infiltrationSpeed = 1;
+	org->infiltrationSpeed = 1;
+	state->gameTime = GameTime::midday();
+
+	bool ok = true;
+	const std::pair<int, int> expected[] = {{0, 420 / 42}, {4, 420 / 38}};
+	for (const auto &[difficulty, increase] : expected)
+	{
+		state->difficulty = difficulty;
+		org->infiltrationValue = 0;
+		org->updateInfiltration(*state);
+		if (org->infiltrationValue != increase)
+		{
+			LogError("Expected infiltration to rise by {0} at difficulty {1}, got {2}", increase,
+			         difficulty, org->infiltrationValue);
+			ok = false;
+		}
+	}
+
+	building->current_crew = oldCrew;
+	org->buildings = oldBuildings;
+	building->function->infiltrationSpeed = oldBuildingSpeed;
+	alien->infiltrationSpeed = oldAlienSpeed;
+	org->infiltrationSpeed = oldSpeed;
+	org->infiltrationValue = oldInfiltration;
+	state->gameTime = oldTime;
+	state->difficulty = oldDifficulty;
+	return ok;
+}
+
 // Vehicle::adjustRelationshipOnDowned() is the real call site that drives the ripple in play:
 // a downed craft's owner takes the direct hit, third parties ripple off it, and (this is the
 // player-visible fix) the victim must not double-count itself as its own "ally" the way the
@@ -544,6 +598,7 @@ int main(int argc, char **argv)
 	ok &= test_long_term_event_gated(state);
 	ok &= test_treaty_improvement(state);
 	ok &= test_daily_delta_unaffected(state);
+	ok &= test_infiltration_by_difficulty(state);
 	ok &= test_vehicle_downed_relation_adjustment(state);
 
 	if (!ok)
