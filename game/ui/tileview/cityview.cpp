@@ -4391,6 +4391,32 @@ bool CityView::handleGameStateEvent(Event *e)
 			fw().stageQueueCommand({StageCmd::Command::PUSH, message_box});
 		}
 		break;
+		case GameEventType::MarketUpdate:
+		{
+			auto ev = dynamic_cast<GameMarketEvent *>(e);
+			if (!ev)
+			{
+				LogError("Invalid market event");
+				return true;
+			}
+			// Pages of 18 lines; pushed last first so the first page opens on top
+			const size_t linesPerPage = 18;
+			const size_t pages = (ev->items.size() + linesPerPage - 1) / linesPerPage;
+			for (size_t page = pages; page-- > 0;)
+			{
+				UString text = tr("The following items have come on to the market and can now be "
+				                  "purchased, subject to availability:");
+				for (size_t i = page * linesPerPage;
+				     i < std::min(ev->items.size(), (page + 1) * linesPerPage); i++)
+				{
+					text += "\n" + ev->items[i];
+				}
+				fw().stageQueueCommand(
+				    {StageCmd::Command::PUSH, mksp<MessageBox>(tr("Market Announcement"), text,
+				                                               MessageBox::ButtonOptions::Ok)});
+			}
+		}
+		break;
 		case GameEventType::FacilityCompleted:
 		{
 			auto ev = dynamic_cast<GameFacilityEvent *>(e);

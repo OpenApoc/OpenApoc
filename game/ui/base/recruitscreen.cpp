@@ -173,8 +173,7 @@ void RecruitScreen::populateAgentList()
 				                                              skill));
 			}
 		}
-		else if (a.second->owner->hirableAgentTypes.find(a.second->type) !=
-		         a.second->owner->hirableAgentTypes.end())
+		else if (GameState::isApplicantType(a.second->type))
 		{
 			agentLists[8].push_back(
 			    ControlGenerator::createLargeAgentControl(*state, a.second, list->Size.x, skill));

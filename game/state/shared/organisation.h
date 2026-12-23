@@ -18,9 +18,6 @@ namespace OpenApoc
 // of how many orgs there are
 static const unsigned TICKS_PER_TAKEOVER_ATTEMPT = TICKS_PER_MINUTE * 125;
 
-// Chance that hirable agent is gone by the end of the day
-static const int CHANGE_HIREE_GONE = 33;
-
 class Vehicle;
 class VehicleType;
 class Building;
@@ -142,14 +139,14 @@ class Organisation : public StateObject<Organisation>
 	std::map<StateRef<City>, std::list<RaidMission>> raid_missions;
 	std::map<StateRef<City>, std::list<RecurringMission>> recurring_missions;
 	std::map<StateRef<VehicleType>, int> vehiclePark;
-	// Hirable agent types, min and max growth per day
+	// Unused since the applicant pool follows the original (GameState::updateApplicants); kept
+	// so the data loads
 	std::map<StateRef<AgentType>, std::pair<int, int>> hirableAgentTypes;
 
 	Organisation() = default;
 
 	void setRaidMissions(GameState &state, StateRef<City> city);
 	void updateMissions(GameState &state);
-	void updateHirableAgents(GameState &state);
 	void updateInfiltration(GameState &state);
 	void updateTakeOver(GameState &state, unsigned int ticks);
 	void updateVehicleAgentPark(GameState &state);

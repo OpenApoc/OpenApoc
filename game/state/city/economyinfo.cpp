@@ -2,88 +2,81 @@
 #include "game/state/gamestate.h"
 #include "library/xorshift.h"
 #include <algorithm>
-#include <cmath>
-
-namespace
-{
-// Match Lua's `math.round(x) = math.floor(x + 0.5)`: for the non-negative values this
-// code deals with, round-half-away-from-zero (std::lround) is equivalent.
-inline int roundToInt(float v) { return static_cast<int>(std::lround(v)); }
-} // namespace
 
 namespace OpenApoc
 {
-bool EconomyInfo::update(GameState &state, const bool xcom)
+
+void EconomyInfo::restock(GameState &state)
 {
-	if (currentPrice == 0)
-	{
-		currentPrice = basePrice;
-	}
-	// According to Wong's Guide, let's hope he's not wong here as he often is, lol
+	// The original (doc/recruits-market-spec.md 2): items on the market get a new random stock
+	// within their limits; items without a minimum (such as what X-COM sells) dwindle
 	const int week = static_cast<int>(state.gameTime.getWeek());
-	if (weekAvailable > week)
+	if (weekAvailable > 0 && weekAvailable <= week)
 	{
-		return false;
-	}
-	// Depends if X-Com produced or not
-	if (xcom)
-	{
-		// Stock update
-		const int soldThisWeek = std::max(0, currentStock - lastStock);
-		lastStock = currentStock;
-		const int rnd = randBoundsExclusive(state.rng, 0, 100);
-		if (rnd < 30)
-		{
-			currentStock = roundToInt(lastStock * 80.0f / 100.0f);
-		}
-		else if (rnd < 60)
-		{
-			currentStock = roundToInt(lastStock * 66.0f / 100.0f);
-		}
-		// Price update: multiplier is a percentage, computed in float to match Lua.
-		if (soldThisWeek > 2 * maxStock)
-		{
-			currentPrice =
-			    roundToInt(currentPrice * randBoundsInclusive(state.rng, 85, 95) / 100.0f);
-		}
-		else if (soldThisWeek > maxStock)
-		{
-			currentPrice =
-			    roundToInt(currentPrice * randBoundsInclusive(state.rng, 90, 95) / 100.0f);
-		}
-		else if (soldThisWeek > maxStock / 2)
-		{
-			currentPrice =
-			    roundToInt(currentPrice * randBoundsInclusive(state.rng, 95, 97) / 100.0f);
-		}
-		currentPrice = roundToInt(clamp(static_cast<float>(currentPrice), basePrice / 2.0f,
-		                                static_cast<float>(basePrice)));
-	}
-	// Produced by someone else
-	else if (weekAvailable != 0)
-	{
-		// Stock update
-		lastStock = currentStock;
-		const int averageStock = roundToInt((minStock + maxStock) / 2.0f);
+		const int before = currentStock;
 		currentStock =
-		    clamp(randBoundsInclusive(state.rng, 0, averageStock + lastStock), minStock, maxStock);
-		// Price update
-		if (week > 1)
+		    clamp(randBoundsInclusive(state.rng, 0, (minStock + maxStock) / 2 + currentStock),
+		          minStock, maxStock);
+		lastStock += currentStock - before;
+	}
+	if (currentStock > 0 && minStock == 0)
+	{
+		currentStock -= currentStock / 8;
+		const int roll = randBoundsInclusive(state.rng, 0, 100);
+		if (roll > 40)
 		{
-			if (currentStock > averageStock)
-			{
-				currentPrice =
-				    roundToInt(currentPrice * randBoundsInclusive(state.rng, 97, 100) / 100.0f);
-			}
-			if (currentStock < averageStock)
-			{
-				currentPrice =
-				    roundToInt(currentPrice * randBoundsInclusive(state.rng, 100, 103) / 100.0f);
-			}
-			currentPrice = roundToInt(
-			    clamp(static_cast<float>(currentPrice), basePrice * 0.5f, basePrice * 2.0f));
+			currentStock -= currentStock / 5;
+		}
+		if (roll > 70)
+		{
+			currentStock -= currentStock / 3;
 		}
 	}
-	return week != 1 && week == weekAvailable;
+}
+
+void EconomyInfo::update(GameState &state)
+{
+	restock(state);
+	// The original's prices (doc/recruits-market-spec.md 2): items that never come on the market
+	// by themselves get cheaper the more is in stock; the others move by up to 3% towards their
+	// middle stock; always within half and twice the base price
+	if (weekAvailable == 0)
+	{
+		int drop = 0;
+		if (currentStock >= 2 * maxStock)
+		{
+			drop = randBoundsInclusive(state.rng, 0, 5) + 10;
+		}
+		else if (currentStock >= maxStock)
+		{
+			drop = randBoundsInclusive(state.rng, 0, 5) + 5;
+		}
+		else if (currentStock >= maxStock / 2)
+		{
+			drop = randBoundsInclusive(state.rng, 0, 2) + 3;
+		}
+		currentPrice -= currentPrice * drop / 100;
+	}
+	else if (minStock >= 1)
+	{
+		const int middle = (minStock + maxStock) / 2;
+		if (currentStock < middle)
+		{
+			currentPrice += currentPrice * std::min(3, middle - currentStock) / 100;
+		}
+		else if (currentStock > middle)
+		{
+			currentPrice -= currentPrice * std::min(3, currentStock - middle) / 100;
+		}
+	}
+	currentPrice = clamp(currentPrice, basePrice / 2, basePrice * 2);
+}
+
+void EconomyInfo::reset(GameState &state)
+{
+	currentPrice = basePrice;
+	currentStock = 0;
+	lastStock = 0;
+	restock(state);
 }
 } // namespace OpenApoc

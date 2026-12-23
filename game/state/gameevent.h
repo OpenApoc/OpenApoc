@@ -71,6 +71,16 @@ class GameBuildingEvent : public GameEvent
 	UString message() override;
 };
 
+// The weekly "Market Announcement" (doc/recruits-market-spec.md 2)
+class GameMarketEvent : public GameEvent
+{
+  public:
+	std::vector<UString> items;
+
+	GameMarketEvent() : GameEvent(GameEventType::MarketUpdate) {}
+	~GameMarketEvent() override = default;
+};
+
 class GameOrganisationEvent : public GameEvent
 {
   public:

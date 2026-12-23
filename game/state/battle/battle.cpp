@@ -2547,6 +2547,8 @@ void Battle::enterBattle(GameState &state)
 		state.current_battle->battleViewZLevel = (int)ceilf(firstPlayerUnit->position.z);
 	}
 	state.current_battle->battleViewGroupMove = true;
+	// Only what the fighting damages counts, not the map settling at the start
+	state.current_battle->mapPartsDamaged = 0;
 
 	// Remember time
 	state.updateBeforeBattle();
@@ -3484,7 +3486,51 @@ void Battle::exitBattle(GameState &state)
 		state.eventFromBattle = GameEventType::GameWon;
 	}
 
+	const auto missionType = state.current_battle->mission_type;
+	const bool playerWon = state.current_battle->playerWon;
+	const int damage = state.current_battle->mapPartsDamaged;
+	auto battleBuilding = state.current_battle->mission_location_building;
 	state.current_battle = nullptr;
+
+	// The original's costs of a battle (doc/recruits-market-spec.md 3): the owner of a human-city
+	// building pays 50 per map part damaged or destroyed and, beyond 50 of them, likes X-COM less;
+	// X-COM pays for its own base when it holds it
+	if (battleBuilding && battleBuilding->city.id == "CITYMAP_HUMAN" &&
+	    (missionType == Battle::MissionType::AlienExtermination ||
+	     missionType == Battle::MissionType::RaidHumans))
+	{
+		battleBuilding->owner->balance -= 50 * damage;
+		if (battleBuilding->owner != state.getPlayer() && damage > 50)
+		{
+			const int change =
+			    damage <= 250 ? -(damage - 50) / 20 : std::max(-50, -10 - (damage - 250) / 50);
+			battleBuilding->owner->adjustRelationTo(state, state.getPlayer(), change, true);
+		}
+	}
+	else if (missionType == Battle::MissionType::BaseDefense && playerWon)
+	{
+		state.getPlayer()->balance -= 50 * damage;
+	}
+
+	// Winning the Food Chamber frees the Mutant Alliance from the Aliens
+	// (doc/recruits-market-spec.md 4)
+	if (missionType == Battle::MissionType::RaidAliens && playerWon && battleBuilding &&
+	    battleBuilding->function.id == "BUILDINGFUNCTION_FOOD_CHAMBER")
+	{
+		auto mutants = state.organisations.find("ORG_MUTANT_ALLIANCE");
+		if (mutants != state.organisations.end())
+		{
+			auto &org = mutants->second;
+			org->takenOver = false;
+			org->militarized = false;
+			org->infiltrationValue = 0;
+			org->current_relations[state.getPlayer()] =
+			    std::max(100.0f, org->getRelationTo(state.getPlayer()));
+			Organisation::mirrorPlayerRelations(state);
+			org->adjustRelationTo(state, state.getAliens(), -50.0f, true);
+			org->current_relations[state.getAliens()] = -100.0f;
+		}
+	}
 
 	// Remove all dead vehicles from the state
 	state.cleanUpDeathNote();
