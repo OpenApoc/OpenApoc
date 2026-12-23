@@ -868,8 +868,8 @@ void InitialGameStateExtractor::extractAgentTypes(GameState &state) const
 		int crySfxCount = 2;
 		bool crySfxNumbered = true;
 		UString dieSfxName = "";
-		// Assign sound names to aliens; the cries and deaths are the original's (doc/music-spec.md
-		// 3)
+		// Assign sound names to aliens; the cries and deaths are the original's
+		// (doc/sounds-spec.md 3)
 		switch (i)
 		{
 			case UNIT_TYPE_MULTIWORM_EGG:
