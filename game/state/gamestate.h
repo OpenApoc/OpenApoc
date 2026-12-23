@@ -268,6 +268,9 @@ class GameState : public std::enable_shared_from_this<GameState>
 
 	void updateEndOfSecond();
 	void updateEndOfFiveMinutes();
+	void updateDiplomacyCheck();
+	// The organisation the next hourly diplomacy check looks at
+	unsigned diplomacyCheckIndex = 0;
 	void updateEndOfHour();
 	void updateEndOfDay();
 	void updateEndOfWeek(bool gameStart);
