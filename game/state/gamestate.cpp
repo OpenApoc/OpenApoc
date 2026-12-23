@@ -1799,6 +1799,7 @@ int GameState::calculateFundingModifier() const
 		    (scoreThreshold > 0 && totalRating > scoreThreshold))
 		{
 			fundingModifier = modifier;
+			break;
 		}
 	}
 	return fundingModifier;

@@ -260,6 +260,30 @@ static bool test_no_ripple_by_default(sp<GameState> state)
 	return true;
 }
 
+// The strongest line of the rating table that the week's score reaches decides on the funding.
+static bool test_funding_modifier(sp<GameState> state)
+{
+	LogInfo("Testing the funding modifier...");
+
+	const auto oldScore = state->weekScore;
+	bool ok = true;
+	const std::pair<int, int> expected[] = {{-2400, -4}, {-1000, -5}, {-1, -15},  {0, 0},
+	                                        {400, 0},    {401, 20},   {10000, 5}, {20000, 4}};
+	for (const auto &[score, modifier] : expected)
+	{
+		state->weekScore.reset();
+		state->weekScore.tacticalMissions = score;
+		if (state->calculateFundingModifier() != modifier)
+		{
+			LogError("Expected funding modifier {0} for a score of {1}, got {2}", modifier, score,
+			         state->calculateFundingModifier());
+			ok = false;
+		}
+	}
+	state->weekScore = oldScore;
+	return ok;
+}
+
 // long_term_relations should stay put across ordinary adjustRelationTo() calls and daily
 // updates, and only move when a qualifying narrative event (here, a forced treaty) happens.
 static bool test_long_term_event_gated(sp<GameState> state)
@@ -488,6 +512,7 @@ int main(int argc, char **argv)
 	ok &= test_player_mirror_and_hard_war(state);
 	ok &= test_mirror_fires_during_battle(state);
 	ok &= test_no_ripple_by_default(state);
+	ok &= test_funding_modifier(state);
 	ok &= test_long_term_event_gated(state);
 	ok &= test_daily_delta_unaffected(state);
 	ok &= test_vehicle_downed_relation_adjustment(state);
