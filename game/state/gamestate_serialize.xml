@@ -1090,6 +1090,7 @@
     <member>infiltrationSpeed</member>
     <member>detectionWeight</member>
     <member>civilianPercent</member>
+    <member>spawnsUfos</member>
     <member>ufopaedia_entry</member>
   </object>
   <object>

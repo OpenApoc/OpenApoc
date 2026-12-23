@@ -2270,7 +2270,8 @@ void Vehicle::updateEachSecond(GameState &state)
 	if (tileObject && !crashed && !falling && !sliding)
 	{
 		// Only consume fuel if flying or moving (parked ground vehicles don't consume fuel)
-		if (!this->isIdle() || !this->type->isGround())
+		// Only the player's vehicles use fuel, as only they are refuelled
+		if (owner == state.getPlayer() && (!this->isIdle() || !this->type->isGround()))
 		{
 			fuelSpentTicks += FUEL_TICKS_PER_SECOND;
 		}

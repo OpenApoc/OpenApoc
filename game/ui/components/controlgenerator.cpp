@@ -399,6 +399,7 @@ AgentInfo ControlGenerator::createAgentInfo(GameState &state, sp<Agent> a,
 
 	i.agent = a;
 	i.selected = UnitSelectionState::Unselected;
+	i.rank = Rank::Rookie;
 	i.useRank = false;
 	i.state = CityUnitState::InMotion;
 	i.useState = false;
@@ -882,8 +883,9 @@ bool VehicleTileInfo::operator==(const VehicleTileInfo &other) const
 bool VehicleTileInfo::operator!=(const VehicleTileInfo &other) const { return !(*this == other); }
 bool AgentInfo::operator==(const AgentInfo &other) const
 {
-	return (this->agent == other.agent && this->rank == other.rank &&
-	        this->useRank == other.useRank && this->state == other.state &&
+	// Rank is only meaningful (and only displayed) when useRank is set
+	return (this->agent == other.agent && this->useRank == other.useRank &&
+	        (!this->useRank || this->rank == other.rank) && this->state == other.state &&
 	        this->useState == other.useState && this->fatal == other.fatal &&
 	        this->psiIn == other.psiIn && this->psiOut == other.psiOut &&
 	        this->selected == other.selected && this->healthProportion == other.healthProportion &&

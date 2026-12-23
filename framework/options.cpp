@@ -101,6 +101,8 @@ void dumpOptionsToLog()
 	dumpOption(optionInstantExplosionDamage);
 	dumpOption(optionGravliftSounds);
 	dumpOption(optionNoScrollSounds);
+	dumpOption(chooseStartingBaseLocation);
+	dumpOption(customStartingBaseLayout);
 	dumpOption(optionNoInstantThrows);
 	dumpOption(optionFerryChecksRelationshipWhenBuying);
 	dumpOption(optionAllowManualCityTeleporters);
@@ -135,7 +137,6 @@ void dumpOptionsToLog()
 	dumpOption(optionLeftClickIcon);
 	dumpOption(optionBattlescapeVertScroll);
 	dumpOption(optionSingleSquadSelect);
-	dumpOption(optionATVUFOMission);
 	dumpOption(optionMaxTileRepair);
 	dumpOption(optionSceneryRepairCostFactor);
 	dumpOption(optionLoadSameAmmo);
@@ -342,6 +343,10 @@ ConfigOptionBool optionInstantExplosionDamage("OpenApoc.NewFeature", "InstantExp
                                               tr("Explosions damage instantly"), true);
 ConfigOptionBool optionGravliftSounds("OpenApoc.NewFeature", "GravliftSounds",
                                       tr("Gravlift sounds"), true);
+ConfigOptionBool chooseStartingBaseLocation("OpenApoc.NewFeature", "ChooseStartingBaseLocation",
+                                            "Choose Starting Base Location", false);
+ConfigOptionBool customStartingBaseLayout("OpenApoc.NewFeature", "CustomStartingBaseLayout",
+                                          "Custom Starting Base Layout", false);
 ConfigOptionBool optionNoScrollSounds("OpenApoc.NewFeature", "NoScrollSounds",
                                       tr("Disable scrolling sounds"), false);
 ConfigOptionBool optionNoInstantThrows("OpenApoc.NewFeature", "NoInstantThrows",
@@ -432,10 +437,6 @@ ConfigOptionBool optionBattlescapeVertScroll("OpenApoc.NewFeature", "Battlescape
                                              true);
 ConfigOptionBool optionSingleSquadSelect("OpenApoc.NewFeature", "SingleSquadSelect",
                                          tr("Select squad with single click"), false);
-ConfigOptionBool
-    optionATVUFOMission("OpenApoc.NewFeature", "ATVUFOMission",
-                        tr("Allow All Terrain Vehicles (ATV) to initiate UFO recovery missions"),
-                        true);
 ConfigOptionInt
     optionMaxTileRepair("OpenApoc.Mod", "MaxTileRepair",
                         tr("Construction Vehicles will repair a maximum of X Tiles per night"), 5);

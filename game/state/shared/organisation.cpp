@@ -995,9 +995,9 @@ void Organisation::signTreatyWith(GameState &state, StateRef<Organisation> other
 
 	StateRef<Organisation> currentOrg{&state, id};
 	const float myRelation = this->getRelationTo(other);
-	const float newValue = (forceAlliance)    ? 100.0f
-	                       : (myRelation > 0) ? std::max(myRelation + 25, 100.0f)
-	                                          : 0;
+	const float newValue = (forceAlliance)     ? 100.0f
+	                       : (myRelation >= 0) ? std::min(myRelation + 25, 100.0f)
+	                                           : 0;
 
 	establishRelation(other, newValue);
 	other->establishRelation(currentOrg, std::max(newValue, other->getRelationTo(currentOrg)));

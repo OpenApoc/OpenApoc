@@ -260,6 +260,30 @@ static bool test_no_ripple_by_default(sp<GameState> state)
 	return true;
 }
 
+// The strongest line of the rating table that the week's score reaches decides on the funding.
+static bool test_funding_modifier(sp<GameState> state)
+{
+	LogInfo("Testing the funding modifier...");
+
+	const auto oldScore = state->weekScore;
+	bool ok = true;
+	const std::pair<int, int> expected[] = {{-2400, -4}, {-1000, -5}, {-1, -15},  {0, 0},
+	                                        {400, 0},    {401, 20},   {10000, 5}, {20000, 4}};
+	for (const auto &[score, modifier] : expected)
+	{
+		state->weekScore.reset();
+		state->weekScore.tacticalMissions = score;
+		if (state->calculateFundingModifier() != modifier)
+		{
+			LogError("Expected funding modifier {0} for a score of {1}, got {2}", modifier, score,
+			         state->calculateFundingModifier());
+			ok = false;
+		}
+	}
+	state->weekScore = oldScore;
+	return ok;
+}
+
 // long_term_relations should stay put across ordinary adjustRelationTo() calls and daily
 // updates, and only move when a qualifying narrative event (here, a forced treaty) happens.
 static bool test_long_term_event_gated(sp<GameState> state)
@@ -309,6 +333,34 @@ static bool test_long_term_event_gated(sp<GameState> state)
 	}
 
 	LogInfo("Long-term event-gating test passed");
+	return true;
+}
+
+// A treaty brings a negative relation to 0 and improves any other by 25, up to 100.
+static bool test_treaty_improvement(sp<GameState> state)
+{
+	LogInfo("Testing how much a treaty improves relations...");
+
+	auto org = state->getOrganisation("ORG_MEGAPOL");
+	auto player = state->getPlayer();
+
+	const std::pair<float, float> expected[] = {
+	    {-60.0f, 0.0f}, {0.0f, 25.0f}, {10.0f, 35.0f}, {90.0f, 100.0f}};
+	for (const auto &[before, after] : expected)
+	{
+		org->current_relations[player] = before;
+		player->current_relations[org] = before;
+		org->signTreatyWith(*state, player, 1000, false);
+
+		if (!nearlyEqual(org->current_relations[player], after))
+		{
+			LogError("Expected a treaty to change a relation of {0} to {1}, got {2}", before, after,
+			         org->current_relations[player]);
+			return false;
+		}
+	}
+
+	LogInfo("Treaty improvement test passed");
 	return true;
 }
 
@@ -488,7 +540,9 @@ int main(int argc, char **argv)
 	ok &= test_player_mirror_and_hard_war(state);
 	ok &= test_mirror_fires_during_battle(state);
 	ok &= test_no_ripple_by_default(state);
+	ok &= test_funding_modifier(state);
 	ok &= test_long_term_event_gated(state);
+	ok &= test_treaty_improvement(state);
 	ok &= test_daily_delta_unaffected(state);
 	ok &= test_vehicle_downed_relation_adjustment(state);
 

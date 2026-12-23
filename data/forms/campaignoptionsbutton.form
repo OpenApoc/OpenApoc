@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<openapoc><form id="FORM_CAMPAIGNOPTIONSBUTTON"><style>
+<position x="170" y="150"/><size width="300" height="26"/>
+<textbutton id="BUTTON_CAMPAIGN_OPTIONS" text="Campaign Options"><position x="0" y="0"/><size width="300" height="26"/><font>smalfont</font></textbutton>
+</style></form></openapoc>

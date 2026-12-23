@@ -8,17 +8,6 @@
 #include <sstream>
 #include <thread>
 
-// We can't just use 'using namespace OpenApoc;' as:
-// On windows VS it says
-/* Error	C2678	binary '==': no operator found which takes a left - hand operand of type
-'Concurrency::details::_Task_impl<_ReturnType>'
-(or there is no acceptable conversion)	test_serialize	E :
-\Projects\GitHub\OpenApoc\game\state\gamestate_serialize.h	106
-
-My (JonnyH) assumption is that some part of the system library is defining some operator== for
-std::shared_ptr<SomeInternalConcurrencyType>, but it resolves to our OpenApoc operator== instead.
-*/
-
 bool test_gamestate_serialization_roundtrip(OpenApoc::sp<OpenApoc::GameState> state,
                                             OpenApoc::UString save_name)
 {
@@ -38,7 +27,7 @@ bool test_gamestate_serialization_roundtrip(OpenApoc::sp<OpenApoc::GameState> st
 
 #if 0
 	// FIXME: This isn't reliable due to undefined order of containers
-	if (*state != *read_gamestate)
+	if (!OpenApoc::compare(*state, *read_gamestate))
 #endif
 	if (0)
 	{
@@ -101,7 +90,7 @@ int main(int argc, char **argv)
 
 	{
 		auto state2 = OpenApoc::mksp<OpenApoc::GameState>();
-		if (*state != *state2)
+		if (!OpenApoc::compare(*state, *state2))
 		{
 			LogError("Empty gamestate failed comparison");
 			return EXIT_FAILURE;

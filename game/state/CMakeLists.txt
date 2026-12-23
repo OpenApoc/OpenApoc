@@ -41,6 +41,7 @@ set (GAMESTATE_SOURCE_FILES
 	city/facility.cpp
 	city/research.cpp
 	city/scenery.cpp
+	city/startingbaselayout.cpp
 	city/vehicle.cpp
 	city/vehiclemission.cpp
 	city/vequipment.cpp
@@ -129,6 +130,7 @@ set (GAMESTATE_HEADER_FILES
 	city/facility.h
 	city/research.h
 	city/scenery.h
+	city/startingbaselayout.h
 	city/vehicle.h
 	city/vehiclemission.h
 	city/vequipment.h

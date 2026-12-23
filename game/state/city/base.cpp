@@ -14,6 +14,7 @@
 #include "game/state/rules/city/vequipmenttype.h"
 #include "game/state/shared/organisation.h"
 #include "library/strings_format.h"
+#include <algorithm>
 #include <random>
 
 namespace OpenApoc
@@ -54,20 +55,26 @@ template <> const UString &StateObject<Base>::getId(const GameState &state, cons
 	return emptyString;
 }
 
-Base::Base(GameState &state, StateRef<Building> building) : building(building)
+std::vector<std::vector<bool>> Base::makeCorridors(const BaseLayout &layout)
 {
-	corridors = std::vector<std::vector<bool>>(SIZE, std::vector<bool>(SIZE, false));
-	for (auto &rect : building->base_layout->baseCorridors)
+	std::vector<std::vector<bool>> corridors(SIZE, std::vector<bool>(SIZE, false));
+	for (const auto &rect : layout.baseCorridors)
 	{
-		for (int x = rect.p0.x; x < rect.p1.x; ++x)
+		for (int x = std::max(0, rect.p0.x); x < std::min(SIZE, rect.p1.x); ++x)
 		{
-			for (int y = rect.p0.y; y < rect.p1.y; ++y)
+			for (int y = std::max(0, rect.p0.y); y < std::min(SIZE, rect.p1.y); ++y)
 			{
 				corridors[x][y] = true;
 			}
 		}
 	}
-	StateRef<FacilityType> type = {&state, FacilityType::getPrefix() + "ACCESS_LIFT"};
+	return corridors;
+}
+
+Base::Base(GameState &state, StateRef<Building> building)
+    : corridors(makeCorridors(*building->base_layout)), building(building)
+{
+	StateRef<FacilityType> type = {&state, ACCESS_LIFT_ID};
 	if (canBuildFacility(type, building->base_layout->baseLift, true) != BuildError::NoError)
 	{
 		LogError("Building {0} has invalid lift location", building->name);
@@ -253,21 +260,31 @@ void Base::startingBase(GameState &state)
 	}
 }
 
-Base::BuildError Base::canBuildFacility(StateRef<FacilityType> type, Vec2<int> pos, bool free) const
+bool Base::fitsInCorridors(const std::vector<std::vector<bool>> &corridors, Vec2<int> pos, int size)
 {
-	if (pos.x < 0 || pos.y < 0 || pos.x + type->size > SIZE || pos.y + type->size > SIZE)
+	if (size < 1 || size > SIZE || pos.x < 0 || pos.y < 0 || pos.x > SIZE - size ||
+	    pos.y > SIZE - size)
 	{
-		return BuildError::OutOfBounds;
+		return false;
 	}
-	for (int x = pos.x; x < pos.x + type->size; ++x)
+	for (int x = pos.x; x < pos.x + size; ++x)
 	{
-		for (int y = pos.y; y < pos.y + type->size; ++y)
+		for (int y = pos.y; y < pos.y + size; ++y)
 		{
 			if (!corridors[x][y])
 			{
-				return BuildError::OutOfBounds;
+				return false;
 			}
 		}
+	}
+	return true;
+}
+
+Base::BuildError Base::canBuildFacility(StateRef<FacilityType> type, Vec2<int> pos, bool free) const
+{
+	if (!type || !fitsInCorridors(corridors, pos, type->size))
+	{
+		return BuildError::OutOfBounds;
 	}
 	for (int x = pos.x; x < pos.x + type->size; ++x)
 	{

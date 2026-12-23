@@ -9,6 +9,7 @@
 #include "library/strings_format.h"
 #include <deque>
 #include <map>
+#include <memory_resource>
 #include <sstream>
 
 namespace OpenApoc
@@ -125,7 +126,16 @@ class XMLSerializationArchive final : public SerializationArchive
   private:
 	up<SerializationDataProvider> dataProvider;
 	std::map<UString, xml_document> docRoots;
-	std::deque<XMLSerializationNode> nodes;
+	// Every node lookup makes a node, and they all live as long as the archive. Allocate them from
+	// a growing buffer that is released in one go. Nodes only hold pointers, so they are never
+	// destroyed one by one.
+	std::pmr::monotonic_buffer_resource nodeMemory;
+	template <typename... Args> XMLSerializationNode *newNode(Args &&...args)
+	{
+		return new (
+		    nodeMemory.allocate(sizeof(XMLSerializationNode), alignof(XMLSerializationNode)))
+		    XMLSerializationNode(std::forward<Args>(args)...);
+	}
 	friend class SerializationArchive;
 	friend class XMLSerializationNode;
 	std::deque<UString> prefixes;
@@ -181,7 +191,7 @@ SerializationNode *XMLSerializationArchive::newRoot(const UString &prefix, const
 	decl.append_attribute("encoding") = "UTF-8";
 	root.set_name(name);
 	const UString *newPrefix = &this->prefixes.emplace_back(prefix + name + "/");
-	return &this->nodes.emplace_back(this, root, newPrefix);
+	return this->newNode(this, root, newPrefix);
 }
 
 SerializationNode *XMLSerializationArchive::getRoot(const UString &prefix, const char *name)
@@ -224,7 +234,7 @@ SerializationNode *XMLSerializationArchive::getRoot(const UString &prefix, const
 		return nullptr;
 	}
 	const UString *newPrefix = &this->prefixes.emplace_back(prefix + name + "/");
-	return &this->nodes.emplace_back(this, root, newPrefix);
+	return this->newNode(this, root, newPrefix);
 }
 
 bool XMLSerializationArchive::write(const UString &path, bool pack, bool pretty)
@@ -263,7 +273,7 @@ SerializationNode *XMLSerializationNode::addNode(const char *name, const UString
 	auto newNode = this->node.append_child();
 	newNode.set_name(name);
 	newNode.text().set(value.c_str());
-	return &this->archive->nodes.emplace_back(this->archive, newNode, this);
+	return this->archive->newNode(this->archive, newNode, this);
 }
 
 SerializationNode *XMLSerializationNode::getNodeOpt(const char *name)
@@ -273,7 +283,7 @@ SerializationNode *XMLSerializationNode::getNodeOpt(const char *name)
 	{
 		return nullptr;
 	}
-	return &this->archive->nodes.emplace_back(this->archive, newNode, this);
+	return this->archive->newNode(this->archive, newNode, this);
 }
 
 SerializationNode *XMLSerializationNode::getNextSiblingOpt(const char *name)
@@ -283,7 +293,7 @@ SerializationNode *XMLSerializationNode::getNextSiblingOpt(const char *name)
 	{
 		return nullptr;
 	}
-	return &this->archive->nodes.emplace_back(this->archive, newNode, this);
+	return this->archive->newNode(this->archive, newNode, this);
 }
 
 SerializationNode *XMLSerializationNode::addSection(const char *name)

@@ -48,6 +48,7 @@ class BuildingFunction : public StateObject<BuildingFunction>
 	int detectionWeight = 0;
 	// Percentage applied to the civilian score of a battle here (doc/first-infestation-spec.md 7)
 	int civilianPercent = 100;
+	bool spawnsUfos = false;
 	StateRef<UfopaediaEntry> ufopaedia_entry;
 };
 
