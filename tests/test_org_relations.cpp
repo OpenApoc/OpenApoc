@@ -336,6 +336,34 @@ static bool test_long_term_event_gated(sp<GameState> state)
 	return true;
 }
 
+// A treaty brings a negative relation to 0 and improves any other by 25, up to 100.
+static bool test_treaty_improvement(sp<GameState> state)
+{
+	LogInfo("Testing how much a treaty improves relations...");
+
+	auto org = state->getOrganisation("ORG_MEGAPOL");
+	auto player = state->getPlayer();
+
+	const std::pair<float, float> expected[] = {
+	    {-60.0f, 0.0f}, {0.0f, 25.0f}, {10.0f, 35.0f}, {90.0f, 100.0f}};
+	for (const auto &[before, after] : expected)
+	{
+		org->current_relations[player] = before;
+		player->current_relations[org] = before;
+		org->signTreatyWith(*state, player, 1000, false);
+
+		if (!nearlyEqual(org->current_relations[player], after))
+		{
+			LogError("Expected a treaty to change a relation of {0} to {1}, got {2}", before, after,
+			         org->current_relations[player]);
+			return false;
+		}
+	}
+
+	LogInfo("Treaty improvement test passed");
+	return true;
+}
+
 // updateRelations()'s day-over-day delta (used for the bribe-request diplomacy trigger) must
 // keep working exactly as before, now that it is decoupled from long_term_relations.
 static bool test_daily_delta_unaffected(sp<GameState> state)
@@ -514,6 +542,7 @@ int main(int argc, char **argv)
 	ok &= test_no_ripple_by_default(state);
 	ok &= test_funding_modifier(state);
 	ok &= test_long_term_event_gated(state);
+	ok &= test_treaty_improvement(state);
 	ok &= test_daily_delta_unaffected(state);
 	ok &= test_vehicle_downed_relation_adjustment(state);
 
