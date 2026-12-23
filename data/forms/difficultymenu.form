@@ -5,44 +5,68 @@
       <position x="centre" y="centre"/>
       <size width="640" height="480"/>
       <backcolour r="128" g="80" b="80"/>
+      <!-- The original's difficulty picture and bars (doc/front-end-art-spec.md 2) -->
       <graphic>
-        <image>xcom3/ufodata/titles.pcx</image>
+        <image>xcom3/ufodata/diffic.pcx</image>
         <position x="0" y="0"/>
         <size width="640" height="480"/>
-        <label text="OpenApoc">
-          <backcolour r="255" g="255" b="255" a="192"/>
-          <position x="0" y="0"/>
-          <size width="640" height="32"/>
-          <alignment horizontal="centre" vertical="centre"/>
-          <font>bigfont</font>
-        </label>
       </graphic>
       <subform src="campaignoptionsbutton"/>
-      <textbutton id="BUTTON_DIFFICULTY1" text="Novice">
-        <position x="centre" y="190"/>
-        <size width="300" height="32"/>
+      <label text="Novice">
+        <position x="188" y="178"/>
+        <size width="260" height="16"/>
+        <alignment horizontal="centre" vertical="top"/>
         <font>smalfont</font>
-      </textbutton>
-      <textbutton id="BUTTON_DIFFICULTY2" text="Easy">
-        <position x="centre" y="240"/>
-        <size width="300" height="32"/>
+      </label>
+      <graphicbutton id="BUTTON_DIFFICULTY1">
+        <position x="188" y="173"/>
+        <size width="260" height="28"/>
+        <image/>
+      </graphicbutton>
+      <label text="Easy">
+        <position x="188" y="216"/>
+        <size width="260" height="16"/>
+        <alignment horizontal="centre" vertical="top"/>
         <font>smalfont</font>
-      </textbutton>
-      <textbutton id="BUTTON_DIFFICULTY3" text="Medium">
-        <position x="centre" y="290"/>
-        <size width="300" height="32"/>
+      </label>
+      <graphicbutton id="BUTTON_DIFFICULTY2">
+        <position x="188" y="211"/>
+        <size width="260" height="28"/>
+        <image/>
+      </graphicbutton>
+      <label text="Medium">
+        <position x="188" y="254"/>
+        <size width="260" height="16"/>
+        <alignment horizontal="centre" vertical="top"/>
         <font>smalfont</font>
-      </textbutton>
-      <textbutton id="BUTTON_DIFFICULTY4" text="Hard">
-        <position x="centre" y="340"/>
-        <size width="300" height="32"/>
+      </label>
+      <graphicbutton id="BUTTON_DIFFICULTY3">
+        <position x="188" y="249"/>
+        <size width="260" height="28"/>
+        <image/>
+      </graphicbutton>
+      <label text="Hard">
+        <position x="188" y="292"/>
+        <size width="260" height="16"/>
+        <alignment horizontal="centre" vertical="top"/>
         <font>smalfont</font>
-      </textbutton>
-      <textbutton id="BUTTON_DIFFICULTY5" text="Superhuman">
-        <position x="centre" y="390"/>
-        <size width="300" height="32"/>
+      </label>
+      <graphicbutton id="BUTTON_DIFFICULTY4">
+        <position x="188" y="287"/>
+        <size width="260" height="28"/>
+        <image/>
+      </graphicbutton>
+      <label text="Superhuman">
+        <position x="188" y="330"/>
+        <size width="260" height="16"/>
+        <alignment horizontal="centre" vertical="top"/>
         <font>smalfont</font>
-      </textbutton>
+      </label>
+      <graphicbutton id="BUTTON_DIFFICULTY5">
+        <position x="188" y="325"/>
+        <size width="260" height="28"/>
+        <image/>
+      </graphicbutton>
     </style>
   </form>
 </openapoc>

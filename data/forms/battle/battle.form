@@ -4,7 +4,7 @@
 TACBORD = Real-Time Main
 TACBORD2 = Real-Time Psi-attack
 TACBORD3 = Real-Time Grenade arm
-TACBORD4 = Real-Time Event pause - NOT USED HERE
+TACBORD4 = Real-Time Event pause - battle/notification.form
 TACBORD5 = Turn-Based Main
 TACBORD6 = Turn-Based Psi-attack
 TACBORD7 = Turn-Based Grenade arm

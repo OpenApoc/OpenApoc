@@ -5,7 +5,7 @@
       <position x="centre" y="centre"/>
       <size width="644" height="484"/>
       <backcolour r="80" g="80" b="80"/>
-      <graphic>
+      <graphic id="BACKGROUND">
         <imagex>TESTBACKGROUND</imagex>
         <image>xcom3/ufodata/savegame.pcx</image>
         <position x="2" y="2"/>

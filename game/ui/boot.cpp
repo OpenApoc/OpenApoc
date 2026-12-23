@@ -4,6 +4,7 @@
 #include "game/ui/boot.h"
 #include "forms/ui.h"
 #include "framework/configfile.h"
+#include "framework/data.h"
 #include "framework/framework.h"
 #include "framework/jukebox.h"
 #include "framework/modinfo.h"
@@ -71,18 +72,22 @@ void BootUp::update()
 	sp<Stage> nextScreen;
 	if (loadGame == true)
 	{
-		nextScreen = mksp<LoadingScreen>(nullptr, std::move(loadTask),
-		                                 [loadedState]() -> sp<Stage>
-		                                 {
-			                                 if (loadedState->current_battle)
-			                                 {
-				                                 return mksp<BattleView>(loadedState);
-			                                 }
-			                                 else
-			                                 {
-				                                 return mksp<CityView>(loadedState);
-			                                 }
-		                                 });
+		nextScreen = mksp<LoadingScreen>(
+		    nullptr, std::move(loadTask),
+		    [loadedState]() -> sp<Stage>
+		    {
+			    if (loadedState->current_battle)
+			    {
+				    return mksp<BattleView>(loadedState);
+			    }
+			    else
+			    {
+				    return mksp<CityView>(loadedState);
+			    }
+		    },
+		    // The original's picture while a saved game loads
+		    // (doc/front-end-art-spec.md 1)
+		    fw().data->loadImage("xcom3/ufodata/car.pcx"), 1, false);
 	}
 	else
 	{
