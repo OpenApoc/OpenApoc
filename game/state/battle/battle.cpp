@@ -637,6 +637,47 @@ bool Battle::initialUnitSpawnOriginal(GameState &state)
 			markPlaced(u.second);
 	}
 
+	// The live map part of a kind in a tile, if any
+	auto partOf = [&](Vec3<int> pos, TileObject::Type kind) -> sp<BattleMapPart>
+	{
+		for (auto &o : map->getTile(pos.x, pos.y, pos.z)->ownedObjects)
+		{
+			if (o->getType() != kind)
+				continue;
+			auto mp = std::static_pointer_cast<TileObjectBattleMapPart>(o)->getOwner();
+			if (mp->isAlive())
+				return mp;
+		}
+		return nullptr;
+	};
+	// The original's spot test: every tile under the unit holds no feature and a floor that can be
+	// walked on (or nothing at all, for a flyer); a large unit's upper tiles are empty and no wall
+	// runs inside its footprint
+	auto standable = [&](const sp<BattleUnit> &u, Vec3<int> pos)
+	{
+		const int extent = u->isLarge() ? 1 : 0;
+		for (int dz = 0; dz <= extent; dz++)
+			for (int dx = -extent; dx <= 0; dx++)
+				for (int dy = -extent; dy <= 0; dy++)
+				{
+					Vec3<int> t = {pos.x + dx, pos.y + dy, pos.z + dz};
+					if (partOf(t, TileObject::Type::Feature))
+						return false;
+					auto ground = partOf(t, TileObject::Type::Ground);
+					if (dz > 0 && ground)
+						return false;
+					if (dz == 0 && ground &&
+					    (!ground->type->floor || ground->type->movement_cost == 255))
+						return false;
+					if (dz == 0 && !ground && !u->canFly())
+						return false;
+					if ((dx == 0 && extent && partOf(t, TileObject::Type::LeftWall)) ||
+					    (dy == 0 && extent && partOf(t, TileObject::Type::RightWall)))
+						return false;
+				}
+		return true;
+	};
+
 	auto fits = [&](const sp<BattleUnit> &u, Vec3<int> pos)
 	{
 		if (u->isLarge() && (pos.x < 1 || pos.y < 1 || pos.z >= size.z - 1))
@@ -645,6 +686,8 @@ bool Battle::initialUnitSpawnOriginal(GameState &state)
 		if (!tile->getPassable(u->isLarge(), u->agent->type->bodyType->maxHeight))
 			return false;
 		if (!u->canFly() && !tile->getCanStand(u->isLarge()))
+			return false;
+		if (!standable(u, pos))
 			return false;
 		for (auto &t : footprint(u, pos))
 			if (taken.find(t) != taken.end())

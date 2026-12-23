@@ -5,6 +5,7 @@
 #include "framework/framework.h"
 #include "framework/logger.h"
 #include "game/state/battle/battle.h"
+#include "game/state/battle/battlemappart.h"
 #include "game/state/battle/battleunit.h"
 #include "game/state/city/base.h"
 #include "game/state/city/building.h"
@@ -14,9 +15,12 @@
 #include "game/state/gamestate.h"
 #include "game/state/rules/agenttype.h"
 #include "game/state/rules/battle/battlemap.h"
+#include "game/state/rules/battle/battlemapparttype.h"
 #include "game/state/rules/city/vehicletype.h"
 #include "game/state/shared/agent.h"
 #include "game/state/shared/organisation.h"
+#include "game/state/tilemap/tilemap.h"
+#include "game/state/tilemap/tileobject_battlemappart.h"
 #include "library/strings_format.h"
 #include <iostream>
 
@@ -1069,6 +1073,27 @@ static bool runBuildingBattle(bool raid)
 		}
 		if (u.second->owner == state->getAliens())
 			placedAliens++;
+		// The original's spot test: no feature in the tile, and a walker stands on a floor
+		bool feature = false, floor = false;
+		for (auto &o : battle->map->getTile(pos)->ownedObjects)
+		{
+			if (o->getType() != TileObject::Type::Ground &&
+			    o->getType() != TileObject::Type::Feature)
+				continue;
+			auto mp = std::static_pointer_cast<TileObjectBattleMapPart>(o)->getOwner();
+			if (!mp->isAlive())
+				continue;
+			if (o->getType() == TileObject::Type::Feature)
+				feature = true;
+			else if (mp->type->floor && mp->type->movement_cost != 255)
+				floor = true;
+		}
+		if (feature || (!floor && !u.second->canFly()))
+		{
+			LogError("Unit {0} ({1}) deployed at {2}: feature {3}, floor {4}", u.first,
+			         u.second->agent->type.id, pos, feature, floor);
+			ok = false;
+		}
 	}
 	LogInfo("{0} of {1} aliens deployed", placedAliens, aliens);
 	return ok;

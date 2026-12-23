@@ -333,6 +333,13 @@ Checked on 2026-12-02 in the patched GOG build; GOG addresses.
   - **Spot inside a block:** up to 25 tries, each scanning from a random tile towards the block's
     far corner; the last try scans the whole block. A spot must be inside the map, standable, free,
     and not overlap another unit.
+  - **Standable** (TACP 0xA3A10, with the large-unit part of 0xA3B60; GOG build, read 2026-12-09):
+    every tile of the unit's footprint at its level must hold no feature (map cell byte 3), and a
+    ground part that is a floor (map part record +0x47) whose movement cost (+0x4F) is not 255. A
+    tile with no ground and no feature is accepted only for a flyer. Inner tiles of a 2x2x2 unit:
+    the upper level must hold no ground and no feature, and no left or right wall may run inside the
+    footprint. So no unit ever starts on top of crates or other features (the tile above a feature
+    has no ground), nor inside a feature's tile; only flyers start in mid-air.
   - **Squads:** squadmates (same side and squad) then go into the same block or its neighbours.
   - **Passes and dropping:** up to four passes. Units still unplaced after the fourth pass are
     removed. A removed X-COM agent simply stays where it was: the city program skips empty result
