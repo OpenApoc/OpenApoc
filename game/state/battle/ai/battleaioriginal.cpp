@@ -352,7 +352,9 @@ std::vector<BrainExperience> BattleAIOriginal::readExperiences(const GameState &
 	{
 		std::istringstream r(record);
 		BrainExperience e;
-		if (!(r >> e.net >> e.inputCount >> e.outcomeClass))
+		// Skip damaged records (the file can be edited or shared by players)
+		if (!(r >> e.net >> e.inputCount >> e.outcomeClass) || e.outcomeClass < 0 ||
+		    e.outcomeClass >= BRAIN_MAX_CLASSES)
 		{
 			continue;
 		}
@@ -3214,8 +3216,9 @@ bool BattleAIOriginal::valueItem(GameState &state, BattleUnit &u, ItemOption &o)
 		case Type::MindShield:
 		case Type::DisruptorShield:
 		case Type::CloakingField:
-			// Picked up or taken from a squad member when the unit has none
-			if (o.mine || o.enemy || hasType(e.type->type))
+			// Moved into a hand when carried; picked up or taken from a squad member only when
+			// the unit has none. One already in a hand works by itself, so it needs no action.
+			if (o.mine ? inHand(e) : (o.enemy || hasType(e.type->type)))
 			{
 				return false;
 			}
@@ -3383,9 +3386,13 @@ void BattleAIOriginal::actOnItem(GameState &state, BattleUnit &u, const ItemOpti
 		}
 		if (!inHand(*e))
 		{
-			// Into a free hand, or in place of the right hand's item
+			// Into a free hand, or in place of the right hand's item. A shield or field goes in
+			// the left hand when the right one is busy, so the unit keeps its weapon.
 			auto slot = EquipmentSlotType::RightHand;
-			if (u.agent->rightHandItem && !u.agent->leftHandItem && !e->type->two_handed)
+			const bool field = e->type->type == Type::MindShield ||
+			                   e->type->type == Type::DisruptorShield ||
+			                   e->type->type == Type::CloakingField;
+			if (u.agent->rightHandItem && (field || !u.agent->leftHandItem) && !e->type->two_handed)
 			{
 				slot = EquipmentSlotType::LeftHand;
 			}

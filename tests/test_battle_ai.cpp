@@ -16,6 +16,7 @@
 #include "game/state/gamestate.h"
 #include "game/state/rules/agenttype.h"
 #include "game/state/rules/battle/battlemap.h"
+#include "game/state/shared/aequipment.h"
 #include "game/state/shared/agent.h"
 #include "game/state/shared/organisation.h"
 #include <cmath>
@@ -148,6 +149,23 @@ static bool test_rebuild(sp<GameState>)
 	return true;
 }
 
+// Damaged records in the experience file (it can be edited or shared) are skipped
+static bool test_damaged_experiences(sp<GameState> state)
+{
+	const UString saved = state->battleAIExperience;
+	state->battleAIExperience = "101 1 1 5;101 1 6 5;101 1 -1 5;101 1 1000000 5;101 1 5 5";
+	auto records = BattleAIOriginal::readExperiences(*state);
+	state->battleAIExperience = saved;
+	if (records.size() != 2 || records[0].outcomeClass != 1 || records[1].outcomeClass != 5)
+	{
+		LogError("Read {0} experience records, expected the 2 valid ones", records.size());
+		return false;
+	}
+	BrainModel model;
+	model.rebuild(records);
+	return true;
+}
+
 // Spec 4..7: an alien raid with civilians runs; the squad and unit layers make decisions, units
 // move, orders are graded and the model is rebuilt at the end
 static bool runBattle(sp<GameState> state, bool turnBased)
@@ -202,6 +220,22 @@ static bool runBattle(sp<GameState> state, bool turnBased)
 	}
 	Battle::enterBattle(*state);
 	auto battle = state->current_battle;
+	// Spec 8: a cloaking field carried in the backpack is moved into a hand (checked in real time;
+	// a short turn-based battle gives the item layer few turns, which other items may win)
+	sp<AEquipment> field;
+	StateRef<Agent> fieldOwner;
+	for (auto &u : battle->units)
+	{
+		if (!field && u.second->owner == state->getAliens() &&
+		    u.second->agent->type.id == "AGENTTYPE_ANTHROPOD")
+		{
+			fieldOwner = u.second->agent;
+			field = u.second->agent->addEquipmentByType(
+			    *state, {state.get(), "AEQUIPMENTTYPE_PERSONAL_CLOAKING_FIELD"},
+			    EquipmentSlotType::General, true);
+		}
+	}
+	bool fieldInHand = false;
 	int playerTurns = 0;
 	std::map<UString, Vec3<float>> start;
 	for (auto &u : battle->units)
@@ -217,6 +251,11 @@ static bool runBattle(sp<GameState> state, bool turnBased)
 	{
 		state->gameTime.addTicks(step);
 		battle->update(*state, step);
+		if (field && field->ownerAgent == fieldOwner &&
+		    (fieldOwner->leftHandItem == field || fieldOwner->rightHandItem == field))
+		{
+			fieldInHand = true;
+		}
 		if (!turnBased)
 		{
 			continue;
@@ -250,6 +289,8 @@ static bool runBattle(sp<GameState> state, bool turnBased)
 			moved++;
 		}
 	}
+	printf("Cloaking field of %s: %s\n", fieldOwner ? fieldOwner.id.c_str() : "nobody",
+	       fieldInHand ? "taken in hand" : "never in its owner's hand");
 	printf("Battle (%s): %d squad decisions, %d unit decisions, %d graded, %d item actions, %d psi "
 	       "attacks, %d of %d AI units moved, %d player turns\n",
 	       turnBased ? "turn-based" : "real time", ai.squadDecisions, ai.unitDecisions,
@@ -257,7 +298,8 @@ static bool runBattle(sp<GameState> state, bool turnBased)
 	// Spec 8: the item layer acts in the real-time raid (a short turn-based one may see no contact)
 	bool ok = ai.squadDecisions > 0 && moved > 0 && ai.experiencesGraded > 0 &&
 	          (turnBased || ai.itemActions > 0) &&
-	          state->battleAIExperience.size() > experienceBefore;
+	          state->battleAIExperience.size() > experienceBefore &&
+	          (turnBased || (field && fieldInHand));
 	ai.battleEnded(*state);
 	ok = ok && state->battleAIModelRebuilt;
 	// What was learned is kept in the battle AI directory, not in the game: loading it gives
@@ -329,11 +371,9 @@ int main(int argc, char **argv)
 		bool (*fn)(sp<GameState>);
 	};
 	const NamedTest tests[] = {
-	    {"probit", test_probit},
-	    {"factory model", test_factory_model},
-	    {"rebuild", test_rebuild},
-	    {"battle", test_battle},
-	    {"battle turn-based", test_battle_turn_based},
+	    {"probit", test_probit},   {"factory model", test_factory_model},
+	    {"rebuild", test_rebuild}, {"damaged experiences", test_damaged_experiences},
+	    {"battle", test_battle},   {"battle turn-based", test_battle_turn_based},
 	};
 	int failed = 0;
 	for (auto &t : tests)

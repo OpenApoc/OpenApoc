@@ -45,9 +45,12 @@ std::tuple<AIDecision, bool> UnitAIDefault::think(GameState &state, BattleUnit &
 	// Default AI should not work in turn based when it's our turn to act
 	// We can assume that if it's not our turn then we're interrupting
 	// Otherwise no AI would work. Sides the computer plays also fire on their own turn: their
-	// attacks are this automatic fire, as in the original (doc/battle-ai-spec.md, section 8)
-	active = realTime || u.owner != state.current_battle->currentActiveOrganisation ||
-	         u.owner != state.getPlayer();
+	// attacks are this automatic fire, as in the original (doc/battle-ai-spec.md, section 8). In
+	// hotseat only civilians are played by the computer.
+	const auto &battle = *state.current_battle;
+	const bool computerSide =
+	    u.owner != state.getPlayer() && (!battle.hotseat || u.owner == state.getCivilian());
+	active = realTime || u.owner != battle.currentActiveOrganisation || computerSide;
 
 	if (!active)
 	{
