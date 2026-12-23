@@ -84,6 +84,8 @@
     <member>time</member>
     <member>text</member>
     <member>location</member>
+    <member>city</member>
+    <member>vehicle</member>
   </object>
   <object>
     <name>GameTime</name>

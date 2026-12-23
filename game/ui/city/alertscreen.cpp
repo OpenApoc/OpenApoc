@@ -23,8 +23,10 @@
 namespace OpenApoc
 {
 
-AlertScreen::AlertScreen(sp<GameState> state, sp<Building> building)
-    : Stage(), menuform(ui().getForm("city/alert")), state(state), building(building)
+AlertScreen::AlertScreen(sp<GameState> state, sp<Building> building,
+                         std::function<void(bool)> onClose)
+    : Stage(), menuform(ui().getForm("city/alert")), state(state), building(building),
+      onClose(onClose)
 {
 	menuform->findControlTyped<Label>("TEXT_FUNDS")->setText(state->getPlayerBalance());
 	menuform->findControlTyped<Label>("TEXT_OWNER_NAME")->setText(building->owner->name);
@@ -115,6 +117,10 @@ void AlertScreen::eventOccurred(Event *e)
 				}
 			}
 
+			if (onClose)
+			{
+				onClose(true);
+			}
 			fw().stageQueueCommand({StageCmd::Command::POP});
 			return;
 		}
@@ -140,6 +146,10 @@ void AlertScreen::eventOccurred(Event *e)
 		}
 		if (e->forms().RaisedBy->Name == "BUTTON_QUIT")
 		{
+			if (onClose)
+			{
+				onClose(false);
+			}
 			fw().stageQueueCommand({StageCmd::Command::POP});
 			return;
 		}

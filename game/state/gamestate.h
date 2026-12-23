@@ -52,7 +52,8 @@ class Building;
 class BuildingFunction;
 class UFOMissionPreference;
 
-static const int MAX_MESSAGES = 50;
+// The original's message log holds 120 lines (doc/city-messages-spec.md)
+static const int MAX_MESSAGES = 120;
 static const unsigned ORIGINAL_TICKS = 36;
 static const bool UPDATE_EVERY_TICK = false;
 
@@ -268,6 +269,7 @@ class GameState : public std::enable_shared_from_this<GameState>
 
 	void updateEndOfSecond();
 	void updateEndOfFiveMinutes();
+	void updateAgentRearm();
 	void updateEndOfHour();
 	void updateEndOfDay();
 	void updateEndOfWeek(bool gameStart);
@@ -277,7 +279,11 @@ class GameState : public std::enable_shared_from_this<GameState>
 	void weeklyPlayerUpdate();
 	int calculateFundingModifier() const;
 
-	void logEvent(GameEvent *ev);
+	// Adds an event's text to the message log, split into lines; returns the lines added
+	std::vector<EventMessage> logEvent(GameEvent *ev);
+	std::vector<EventMessage> logMessage(const UString &text, Vec3<int> location,
+	                                     const UString &vehicle = "");
+	uint64_t lastMessageId = 0;
 
 	// Following members are not serialized
 	bool newGame = false;

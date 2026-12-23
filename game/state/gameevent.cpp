@@ -18,6 +18,8 @@ const std::map<GameEventType, UString> GameEvent::optionsMap = {
     {GameEventType::VehicleModerateDamage, "Notifications.City.VehicleModerateDamage"},
     {GameEventType::VehicleHeavyDamage, "Notifications.City.VehicleHeavyDamage"},
     {GameEventType::VehicleDestroyed, "Notifications.City.VehicleDestroyed"},
+    // Out of fuel is a vehicle destroyed message in the original (doc/city-messages-spec.md)
+    {GameEventType::VehicleNoFuel, "Notifications.City.VehicleDestroyed"},
     {GameEventType::VehicleEscaping, "Notifications.City.VehicleEscaping"},
     {GameEventType::VehicleNoAmmo, "Notifications.City.VehicleNoAmmo"},
     {GameEventType::VehicleLowFuel, "Notifications.City.VehicleLowFuel"},
@@ -110,15 +112,15 @@ UString GameVehicleEvent::message()
 		case GameEventType::VehicleEscaping:
 			return format(tr("Vehicle returning to base as damaged: {0}"), vehicle->name);
 		case GameEventType::VehicleNoAmmo:
-			return format(tr("{0}: Weapon out of ammo"), vehicle->name);
+			return format(tr("{0}: Weapon out of ammo: {1}"), vehicle->name, item);
 		case GameEventType::VehicleLowFuel:
 			return format(tr("Vehicle low on fuel: {0}"), vehicle->name);
 		case GameEventType::VehicleRepaired:
-			return format(tr("Vehicle repaired: {0}"), vehicle->name);
+			return format(tr("Vehicle Repaired: {0}"), vehicle->name);
 		case GameEventType::VehicleRearmed:
-			return format(tr("Vehicle rearmed: {0}"), vehicle->name);
+			return format(tr("{0}: Vehicle rearmed"), vehicle->name);
 		case GameEventType::VehicleRefuelled:
-			return format(tr("Vehicle refuelled: {0}"), vehicle->name);
+			return format(tr("{0}: Vehicle refuelled"), vehicle->name);
 		case GameEventType::VehicleNoEngine:
 			return format(tr("Vehicle has no engine: {0}"), vehicle->name);
 		case GameEventType::UnauthorizedVehicle:
@@ -131,9 +133,9 @@ UString GameVehicleEvent::message()
 				return tr("An illegal flyer has been detected.");
 			}
 		case GameEventType::NotEnoughAmmo:
-			return format(tr("Not enough ammo to rearm vehicle: {0}"), vehicle->name);
+			return format(tr("{0}: Not enough ammo to rearm vehicle"), vehicle->name);
 		case GameEventType::NotEnoughFuel:
-			return format(tr("Not enough fuel to refuel vehicle: {0}"), vehicle->name);
+			return format(tr("{0}: Not enough fuel to refuel vehicle"), vehicle->name);
 		case GameEventType::VehicleWithAlienLootInBaseWithNoContainment:
 			return format(
 			    tr("Vehicle landed with alien loot in base with no alien containment: {0}"),
@@ -221,16 +223,16 @@ UString GameBuildingEvent::message()
 		case GameEventType::MissionCompletedBuildingRaid:
 			return format(tr("X-COM returning from raid at: {0}"), building->name);
 		case GameEventType::BuildingAttacked:
-			return format(tr("Building under attack: {0}. Attacked by: {1}"), building->name,
+			return format(tr("Building under attack: {0}  Attacked by: {1}"), building->name,
 			              actor->name);
 		case GameEventType::OrganisationAttackBuilding:
-			return format(tr("Organization attacked: {0}. Attacked by: {1}"), building->owner->name,
+			return format(tr("Organization attacked: {0}  Attacked by: {1}"), building->owner->name,
 			              actor->name);
 		case GameEventType::OrganisationRaidBuilding:
-			return format(tr("Organization raided: {0}. Raided by: {1}"), building->owner->name,
+			return format(tr("Organization raided: {0}  Raided by: {1}"), building->owner->name,
 			              actor->name);
 		case GameEventType::OrganisationStormBuilding:
-			return format(tr("Organization stormed: {0}. Stormed by: {1}"), building->owner->name,
+			return format(tr("Organization stormed: {0}  Stormed by: {1}"), building->owner->name,
 			              actor->name);
 		case GameEventType::OrganisationTreatySigned:
 			return format(tr("Treaty signed: {0}, {1}"), building->owner->name, actor->name);
@@ -278,7 +280,7 @@ UString GameBaseEvent::message()
 		case GameEventType::CargoArrived:
 			if (actor)
 			{
-				return format(tr("Cargo arrived: {0}. Supplier: {1}"), base->name, actor->name);
+				return format(tr("Cargo arrived: {0}  Supplier: {1}"), base->name, actor->name);
 			}
 			else
 			{
@@ -385,22 +387,22 @@ GameSomethingDiedEvent::GameSomethingDiedEvent(GameEventType type, UString name,
 	switch (type)
 	{
 		case GameEventType::AgentDiedCity:
-			messageInner = format(tr("Agent has died: {0}"), name);
+			messageInner = format(tr("Unit killed: {0}"), name);
 			break;
 		case GameEventType::BaseDestroyed:
 			if (actor.length() > 0)
 			{
-				messageInner = format(tr("X-COM {0} destroyed by hostile forces"), name);
+				messageInner = tr("X-COM base destroyed by hostile forces.");
 			}
 			else
 			{
-				messageInner = format(tr("X-COM {0} destroyed due to collapsing building."), name);
+				messageInner = tr("X-COM Base destroyed due to collapsing building.");
 			}
 			break;
 		case GameEventType::VehicleDestroyed:
 			if (actor.length() > 0)
 			{
-				messageInner = format(tr("{0} destroyed by: {1}"), name, actor);
+				messageInner = format(tr("{0} destroyed by {1}"), name, actor);
 			}
 			else
 			{

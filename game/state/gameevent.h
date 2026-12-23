@@ -39,6 +39,8 @@ class GameVehicleEvent : public GameEvent
   public:
 	StateRef<Vehicle> vehicle;
 	StateRef<Vehicle> actor;
+	// The equipment the message names (the weapon out of ammo)
+	UString item;
 
 	GameVehicleEvent(GameEventType type, StateRef<Vehicle> vehicle,
 	                 StateRef<Vehicle> actor = nullptr);
