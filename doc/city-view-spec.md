@@ -1,7 +1,7 @@
 # City view: vehicle selection brackets and camera follow
 
-Clean-room behaviour notes, written from analysis of the original executables. They contain no
-original code, decompiler output or disassembly; the raw analysis artifacts stay in the private
+Reverse-engineered behaviour notes, written from analysis of the original executables. They contain
+no original code, decompiler output or disassembly; the raw analysis artifacts stay in the private
 reverse-engineering workspace and must not be copied into OpenApoc.
 
 ## Source
