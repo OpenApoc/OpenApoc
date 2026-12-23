@@ -13,6 +13,12 @@
 namespace OpenApoc
 {
 
+// Offsets into TACP.EXE (v1.0): the briefing texts and titles, each a run of 23 strings
+#define BRIEFING_TEXTS_OFFSET_START 3015971
+#define BRIEFING_TEXTS_OFFSET_END 3023445
+#define BRIEFING_TITLES_OFFSET_START 3023446
+#define BRIEFING_TITLES_OFFSET_END 3023817
+
 class TACP
 {
   public:
@@ -40,6 +46,10 @@ class TACP
 	std::unique_ptr<DataChunk<BulletSprite>> bullet_sprites;
 
 	std::unique_ptr<DataChunk<ProjectileSprites>> projectile_sprites;
+
+	// The 23 battle briefings and their titles (doc/battle-briefings-spec.md 2)
+	std::unique_ptr<StrTab> briefing_texts;
+	std::unique_ptr<StrTab> briefing_titles;
 
 	UString getDTypeId(int idx) const
 	{

@@ -19,118 +19,94 @@ namespace OpenApoc
 
 namespace
 {
-static const std::map<UString, int> alienFunctionMap = {
-    {"Alien Farm", 3},        {"Control Chamber", 2},   {"Dimension Gate Generator", 5},
-    {"Food Chamber", 4},      {"Incubator Chamber", 6}, {"Maintenance Factory", 7},
-    {"Megapod Chamber", 1},   {"Organic Factory", 8},   {"Sleeping Chamber", 9},
-    {"Spawning Chamber", 10},
-};
-}
+// The original's briefing pictures by briefing index (doc/battle-briefings-spec.md 2)
+const std::vector<UString> briefingPictures = {
+    "brief",   "brief2",  "brief4",  "brief4",  "brief5",  "alienm6", "alienm10", "alienm4",
+    "alienm1", "alienm9", "alienm8", "alienm3", "alienm2", "alienm7", "alienm5",  "alienm1",
+    "alienm5", "alienm1", "alienm5", "brief2",  "brief3",  "brief4",  "brief4"};
+// The alien building functions in the original's order: briefing 5 + function
+const std::vector<UString> alienFunctions = {
+    "Incubator Chamber",   "Spawning Chamber",        "Food Chamber", "Megapod Chamber",
+    "Sleeping Chamber",    "Organic Factory",         "Alien Farm",   "Control Chamber",
+    "Maintenance Factory", "Dimension Gate Generator"};
+constexpr int BRIEFING_INVESTIGATION = 0;
+constexpr int BRIEFING_RAID = 1;
+constexpr int BRIEFING_ALIEN_BASE_ATTACK = 2;
+constexpr int BRIEFING_ALIEN_LAST_BASE_ATTACK = 3;
+constexpr int BRIEFING_ALIEN_BUILDING = 5;
+constexpr int BRIEFING_UFO = 20;
+constexpr int BRIEFING_HOSTILE_BASE_ATTACK = 21;
+constexpr int BRIEFING_HOSTILE_LAST_BASE_ATTACK = 22;
+} // namespace
 
-BattleBriefing::BattleBriefing(sp<GameState> state,
-                               StateRef<Organisation> targetOrg [[maybe_unused]], UString location,
-                               bool isBuilding, bool isRaid, std::shared_future<void> gameStateTask)
+BattleBriefing::BattleBriefing(sp<GameState> state, StateRef<Organisation> targetOrg,
+                               UString location, bool isBuilding, bool isRaid,
+                               std::shared_future<void> gameStateTask)
     : Stage(), menuform(ui().getForm("battle/briefing")), loading_task(std::move(gameStateTask)),
       state(state)
 {
-
 	menuform->findControlTyped<Label>("TEXT_DATE")
-	    ->setText(format("{0}      {1}", state->gameTime.getLongDateString(),
+	    ->setText(format("{0}  {1}", state->gameTime.getLongDateString(),
 	                     state->gameTime.getShortTimeString()));
 
-	// FIXME: Read and store briefing text and image properly
-	UString briefing = "";
-	if (!isBuilding)
-	{
-		menuform->findControlTyped<Graphic>("BRIEFING_IMAGE")
-		    ->setImage(fw().data->loadImage("xcom3/tacdata/brief3.pcx"));
-		briefing = "You must lorem ipisum etc. (Here be briefing text) (Text: UFO Assault)";
-	}
-	else
+	// The original's choice of briefing (doc/battle-briefings-spec.md 2)
+	int briefing = BRIEFING_UFO;
+	UString baseName;
+	if (isBuilding)
 	{
 		auto building = StateRef<Building>(&*state, location);
 		if (building->base && building->owner == state->getPlayer())
 		{
-			menuform->findControlTyped<Graphic>("BRIEFING_IMAGE")
-			    ->setImage(fw().data->loadImage("xcom3/tacdata/brief4.pcx"));
-			bool lastBase = state->player_bases.size() == 1;
-			briefing = lastBase ? "You must lorem ipisum etc. (Here be briefing text) (Text: "
-			                      "Building Last Base Assault)"
-			                    : "You must lorem ipisum etc. (Here be briefing text) (Text: "
-			                      "Building Non-Last Base Assault)";
-		}
-		else if (!isRaid && building->owner != state->getAliens())
-		{
-			menuform->findControlTyped<Graphic>("BRIEFING_IMAGE")
-			    ->setImage(fw().data->loadImage("xcom3/tacdata/brief.pcx"));
-			briefing = "You must lorem ipisum etc. (Here be briefing text) (Text: Building Alien "
-			           "Extermination)";
-		}
-		else
-		{
-			if (building->owner != state->getAliens())
+			const bool lastBase = state->player_bases.size() == 1;
+			if (targetOrg == state->getAliens())
 			{
-				menuform->findControlTyped<Graphic>("BRIEFING_IMAGE")
-				    ->setImage(fw().data->loadImage("xcom3/tacdata/brief2.pcx"));
-				briefing =
-				    "You must lorem ipisum etc. (Here be briefing text) (Text: Building Raid)";
+				briefing = lastBase ? BRIEFING_ALIEN_LAST_BASE_ATTACK : BRIEFING_ALIEN_BASE_ATTACK;
 			}
 			else
 			{
-				int briefingID = alienFunctionMap.at(building->function->name);
-				menuform->findControlTyped<Graphic>("BRIEFING_IMAGE")
-				    ->setImage(
-				        fw().data->loadImage(format("xcom3/tacdata/alienm{0}.pcx", briefingID)));
-				switch (briefingID)
-				{
-					case 1:
-						briefing = "You must lorem ipisum etc. (Here be briefing text) (Text: "
-						           "Alien Building Megapod Chamber)";
-						break;
-					case 2:
-						briefing = "You must lorem ipisum etc. (Here be briefing text) (Text: "
-						           "Alien Building Control Chamber)";
-						break;
-					case 3:
-						briefing = "You must lorem ipisum etc. (Here be briefing text) (Text: "
-						           "Alien Building Alien Farm)";
-						break;
-					case 4:
-						briefing = "You must lorem ipisum etc. (Here be briefing text) (Text: "
-						           "Alien Building Food Chamber)";
-						break;
-					case 5:
-						briefing = "You must lorem ipisum etc. (Here be briefing text) (Text: "
-						           "Alien Building Dimension Gate Generator)";
-						break;
-					case 6:
-						briefing = "You must lorem ipisum etc. (Here be briefing text) (Text: "
-						           "Alien Building Incubator Chamber)";
-						break;
-					case 7:
-						briefing = "You must lorem ipisum etc. (Here be briefing text) (Text: "
-						           "Alien Building Maintenance Factory)";
-						break;
-					case 8:
-						briefing = "You must lorem ipisum etc. (Here be briefing text) (Text: "
-						           "Alien Building Organic Factory)";
-						break;
-					case 9:
-						briefing = "You must lorem ipisum etc. (Here be briefing text) (Text: "
-						           "Alien Building Sleeping Chamber)";
-						break;
-					case 10:
-						briefing = "You must lorem ipisum etc. (Here be briefing text) (Text: "
-						           "Alien Building Spawning Chamber)";
-						break;
-				}
+				briefing =
+				    lastBase ? BRIEFING_HOSTILE_LAST_BASE_ATTACK : BRIEFING_HOSTILE_BASE_ATTACK;
+			}
+			baseName = building->base->name;
+		}
+		else if (building->city.id == "CITYMAP_ALIEN")
+		{
+			auto it =
+			    std::find(alienFunctions.begin(), alienFunctions.end(), building->function->name);
+			briefing = BRIEFING_ALIEN_BUILDING + (int)(it - alienFunctions.begin());
+			if (it == alienFunctions.end())
+			{
+				LogWarning("Unknown alien building function \"{0}\"", building->function->name);
+				briefing = BRIEFING_ALIEN_BUILDING;
 			}
 		}
+		else
+		{
+			briefing = isRaid ? BRIEFING_RAID : BRIEFING_INVESTIGATION;
+		}
 	}
-	menuform->findControlTyped<Label>("TEXT_BRIEFING")->setText(briefing);
-	/*menuform->findControlTyped<Label>("TEXT_BRIEFING")
-	    ->setText("You must lorem ipisum etc. (Here be briefing text)");
-*/
+
+	menuform->findControlTyped<Graphic>("BRIEFING_IMAGE")
+	    ->setImage(
+	        fw().data->loadImage(format("xcom3/tacdata/{0}.pcx", briefingPictures[briefing])));
+	if (briefing < (int)state->briefingTitles.size() && briefing < (int)state->briefingTexts.size())
+	{
+		menuform->findControlTyped<Label>("TITLE")->setText(state->briefingTitles[briefing]);
+		menuform->findControlTyped<Label>("TEXT_BRIEFING")->setText(state->briefingTexts[briefing]);
+	}
+	else
+	{
+		LogWarning("No briefing {0} in the game data", briefing);
+		menuform->findControlTyped<Label>("TITLE")->setText(tr("MISSION BRIEFING"));
+	}
+	// Base attacks name the base, and the text starts lower
+	if (!baseName.empty())
+	{
+		menuform->findControlTyped<Label>("TEXT_BASE")->setText(baseName);
+		auto text = menuform->findControlTyped<Label>("TEXT_BRIEFING");
+		text->Location.y += 32;
+	}
+
 	menuform->findControlTyped<GraphicButton>("BUTTON_REAL_TIME")->setVisible(false);
 	menuform->findControlTyped<GraphicButton>("BUTTON_TURN_BASED")->setVisible(false);
 

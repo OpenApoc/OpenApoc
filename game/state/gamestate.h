@@ -129,6 +129,11 @@ class GameState : public std::enable_shared_from_this<GameState>
 	StateRefMap<AgentEquipmentLayout> agent_equipment_layouts;
 	StateRefMap<Agent> agents;
 	std::set<UString> agentsDeathNote;
+
+	// The original's battle briefings and their titles, by briefing index
+	// (doc/battle-briefings-spec.md 2)
+	std::vector<UString> briefingTexts;
+	std::vector<UString> briefingTitles;
 	AgentGenerator agent_generator;
 	OrganisationRaid organisation_raid_rules;
 

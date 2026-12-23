@@ -74,6 +74,8 @@
     <member>fundingTerminated</member>
     <member>firstDetection</member>
     <member>nextInvasion</member>
+    <member>briefingTexts</member>
+    <member>briefingTitles</member>
   </object>
   <object external="true">
     <name>BattleMapTileset</name>

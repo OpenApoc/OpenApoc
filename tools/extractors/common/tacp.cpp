@@ -73,6 +73,11 @@ TACP::TACP(std::string file_name)
 	this->damage_type_names.reset(
 	    new StrTab(file, DAMAGE_TYPE_NAMES_OFFSET_START, DAMAGE_TYPE_NAMES_OFFSET_END, true));
 
+	this->briefing_texts.reset(
+	    new StrTab(file, BRIEFING_TEXTS_OFFSET_START, BRIEFING_TEXTS_OFFSET_END));
+	this->briefing_titles.reset(
+	    new StrTab(file, BRIEFING_TITLES_OFFSET_START, BRIEFING_TITLES_OFFSET_END));
+
 	this->damage_types.reset(new DataChunk<DamageTypeData>(file, DAMAGE_TYPE_DATA_OFFSET_START,
 	                                                       DAMAGE_TYPE_DATA_OFFSET_END));
 
