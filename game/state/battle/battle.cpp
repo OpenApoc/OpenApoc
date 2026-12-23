@@ -3382,6 +3382,12 @@ void Battle::exitBattle(GameState &state)
 	// Sending vehicles back to base
 	for (auto &v : playerVehicles)
 	{
+		// Nearby vehicles that did not pick up any loot should keep their current orders
+		if (state.current_battle->mission_type == MissionType::UfoRecovery &&
+		    returningVehicles.find(v) == returningVehicles.end())
+		{
+			continue;
+		}
 		if (v->city.id == "CITYMAP_HUMAN")
 		{
 			v->setMission(state, VehicleMission::gotoBuilding(state, *v));
