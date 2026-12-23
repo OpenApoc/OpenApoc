@@ -36,6 +36,19 @@ add_test(NAME ${TEST}_difficulty0 COMMAND ${TEST}
 		${CMAKE_SOURCE_DIR}/data/mods/base/base_gamestate
 		--Framework.CD=${CD_PATH} --Framework.Data=${CMAKE_SOURCE_DIR}/data)
 
+# test_covered_landing_pad runs on cities that have landing pads with a roof over them
+set(TEST test_covered_landing_pad)
+add_executable(${TEST} ${TEST}.cpp ${TEST_SUPPORT_SOURCES})
+target_link_libraries(${TEST} OpenApoc_Library OpenApoc_Framework
+		OpenApoc_GameState)
+target_compile_definitions(${TEST} PRIVATE -DUNIT_TEST)
+foreach(DIFFICULTY 1 2 4)
+	add_test(NAME ${TEST}_difficulty${DIFFICULTY} COMMAND ${TEST}
+			${CMAKE_SOURCE_DIR}/data/mods/base/data/submods/org.openapoc.base/difficulty${DIFFICULTY}
+			${CMAKE_SOURCE_DIR}/data/mods/base/base_gamestate
+			--Framework.CD=${CD_PATH} --Framework.Data=${CMAKE_SOURCE_DIR}/data)
+endforeach()
+
 # test_lab_assignment requires args (same as test_serialize)
 set(TEST test_lab_assignment)
 add_executable(${TEST} ${TEST}.cpp ${TEST_SUPPORT_SOURCES})
