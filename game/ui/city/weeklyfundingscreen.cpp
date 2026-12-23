@@ -22,8 +22,11 @@ WeeklyFundingScreen::WeeklyFundingScreen(sp<GameState> state)
 	labelNextWeekIncome = menuform->findControlTyped<Label>("FUNDING_NEW");
 
 	auto buttonOK = menuform->findControlTyped<GraphicButton>("BUTTON_OK");
-	buttonOK->addCallback(FormEventType::ButtonClick,
-	                      [](Event *) { fw().stageQueueCommand({StageCmd::Command::POP}); });
+	// The finance screen follows. It replaces this one: a stage queued from finish() would be
+	// dropped, as the framework discards commands raised while it applies a batch.
+	buttonOK->addCallback(
+	    FormEventType::ButtonClick, [state](Event *)
+	    { fw().stageQueueCommand({StageCmd::Command::REPLACE, mksp<ScoreScreen>(state, true)}); });
 }
 
 WeeklyFundingScreen::~WeeklyFundingScreen() = default;
@@ -120,10 +123,7 @@ void WeeklyFundingScreen::pause() {}
 
 void WeeklyFundingScreen::resume() {}
 
-void WeeklyFundingScreen::finish()
-{
-	fw().stageQueueCommand({StageCmd::Command::PUSH, mksp<ScoreScreen>(this->state, true)});
-}
+void WeeklyFundingScreen::finish() {}
 
 void WeeklyFundingScreen::eventOccurred(Event *e)
 {
