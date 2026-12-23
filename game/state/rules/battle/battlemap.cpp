@@ -289,6 +289,10 @@ sp<Battle> BattleMap::createBattle(GameState &state, StateRef<Organisation> oppo
 		// Find which base is under attack
 		StateRef<Base> base = building->base;
 
+		// The defenders are everyone at the base, so drop agents the caller passed in (an
+		// investigation passes the agents already in the building, who would be added twice)
+		player_agents.clear();
+
 		// Add combat personnel
 		int playerAgentsCount = 0;
 

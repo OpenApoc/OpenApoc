@@ -3136,8 +3136,8 @@ void Battle::finishBattle(GameState &state)
 
 	// After a battle at a building in the human city, won or lost, every alien still counted in
 	// the building moves to one neighbouring building, and its detection state is cleared
-	// (doc/first-infestation-spec.md section 11)
-	if (state.current_battle->mission_location_building &&
+	// (doc/first-infestation-spec.md section 11). A skirmish leaves the campaign's buildings alone.
+	if (!state.current_battle->skirmish && state.current_battle->mission_location_building &&
 	    state.current_battle->mission_type != Battle::MissionType::BaseDefense &&
 	    state.current_battle->mission_type != Battle::MissionType::UfoRecovery &&
 	    state.current_battle->mission_location_building->owner != aliens)
@@ -3407,6 +3407,11 @@ void Battle::exitBattle(GameState &state)
 			auto org = e.first;
 			org->current_relations[state.getPlayer()] = e.second;
 			state.getPlayer()->current_relations[e.first] = e.second;
+		}
+		for (auto e : state.current_battle->longTermRelationshipsBeforeSkirmish)
+		{
+			auto org = e.first;
+			org->long_term_relations[state.getPlayer()] = e.second;
 		}
 
 		// Restore score

@@ -107,7 +107,7 @@ class BattleMap : public StateObject<BattleMap>
 	// The original's number of civilians in a battle at this building, given the number of other
 	// units already in it
 	static int getCivilianCount(GameState &state, StateRef<Building> building, int otherUnits);
-	static const int MAX_CIVILIANS_IN_BATTLE = 20;
+	static constexpr int MAX_CIVILIANS_IN_BATTLE = 20;
 
   private:
 	bool generateBase(std::vector<sp<BattleMapSector>> &sec_map, Vec3<int> &size, GameState &state,

@@ -23,6 +23,7 @@
 #include "game/state/tilemap/tileobject_battlemappart.h"
 #include "library/strings_format.h"
 #include <iostream>
+#include <set>
 
 using namespace OpenApoc;
 
@@ -703,7 +704,9 @@ static bool test_first_days(sp<GameState>)
 		return false;
 	}
 	bool sawUfos = false, sawAliens = false, sawDetection = false;
-	std::map<UString, int> firstWave;
+	// The UFOs seen in the city in the first hour after the first one appears, by type
+	std::map<UString, std::set<UString>> firstWave;
+	uint64_t firstUfoTicks = 0;
 	while (state->gameTime.getTicks() < end)
 	{
 		if (state->canTurbo())
@@ -715,18 +718,19 @@ static bool test_first_days(sp<GameState>)
 			state->update(TICKS_PER_SECOND);
 		}
 		const auto &now = state->gameTime;
-		if (!sawUfos)
+		if (!sawUfos || now.getTicks() < firstUfoTicks + TICKS_PER_HOUR)
 		{
 			for (auto &v : state->vehicles)
 			{
 				if (v.second->owner == state->getAliens() && v.second->city == city)
 				{
-					firstWave[v.second->type.id]++;
+					firstWave[v.second->type.id].insert(v.first);
 				}
 			}
-			if (!firstWave.empty())
+			if (!sawUfos && !firstWave.empty())
 			{
 				sawUfos = true;
+				firstUfoTicks = now.getTicks();
 				LogInfo("First UFOs at {0}", timeString(now));
 				// Day 1 22:00 to day 2 00:00, plus a few minutes for the gate delay
 				if (!(now.getDay() == 1 && now.getHours() >= 22) &&
@@ -761,15 +765,28 @@ static bool test_first_days(sp<GameState>)
 			}
 		}
 	}
-	// The first wave comes out of the gates over a few minutes; count it once it is all out
+	// The first wave comes out of the gates over a few minutes: 3 Scouts and 2 Probes
 	for (auto &w : firstWave)
 	{
-		LogInfo("First wave: {0} x{1}", w.first, w.second);
+		LogInfo("First wave: {0} x{1}", w.first, w.second.size());
+	}
+	const std::map<UString, size_t> expectedWave = {{"VEHICLETYPE_ALIEN_SCOUT", 3},
+	                                                {"VEHICLETYPE_ALIEN_PROBE", 2}};
+	std::map<UString, size_t> wave;
+	for (auto &w : firstWave)
+	{
+		wave[w.first] = w.second.size();
+	}
+	if (wave != expectedWave)
+	{
+		LogError("The first wave is not 3 Scouts and 2 Probes");
+		ok = false;
 	}
 	LogInfo("Aliens in the city at {0}: {1}", timeString(state->gameTime), countCityAliens(state));
-	if (!sawUfos || !sawAliens)
+	if (!sawUfos || !sawAliens || !sawDetection)
 	{
-		LogError("No incursion or no aliens in the city by {0}", timeString(state->gameTime));
+		LogError("No incursion, no aliens in the city or no alert by {0}",
+		         timeString(state->gameTime));
 		ok = false;
 	}
 	return ok;
@@ -1103,6 +1120,65 @@ static bool test_alien_battle(sp<GameState>) { return runBuildingBattle(false); 
 
 static bool test_raid_battle(sp<GameState>) { return runBuildingBattle(true); }
 
+// Investigating aliens in the player's base: the caller passes the agents in the building, and the
+// base defence adds everyone at the base, so each agent must be in the battle once
+static bool test_base_investigation(sp<GameState>)
+{
+	auto state = mksp<GameState>();
+	if (!state->loadGame(commonName) || !state->loadGame(gamestateName))
+	{
+		LogError("Failed to load gamestate");
+		return false;
+	}
+	state->startGame();
+	state->initState();
+	state->fillPlayerStartingProperty();
+	if (state->player_bases.empty())
+	{
+		LogError("No player base");
+		return false;
+	}
+	StateRef<Building> building = state->player_bases.begin()->second->building;
+	building->current_crew.clear();
+	building->current_crew[{state.get(), "AGENTTYPE_ANTHROPOD"}] = 2;
+	std::list<StateRef<Agent>> playerAgents;
+	for (auto &a : building->currentAgents)
+	{
+		playerAgents.push_back(a);
+	}
+	if (playerAgents.empty())
+	{
+		LogError("No agents in the base building");
+		return false;
+	}
+	StateRef<Vehicle> noCraft;
+	Battle::beginBattle(*state, false, state->getAliens(), playerAgents, nullptr, nullptr, nullptr,
+	                    noCraft, building);
+	auto battle = state->current_battle;
+	if (!battle || battle->mission_type != Battle::MissionType::BaseDefense)
+	{
+		LogError("No base defence battle");
+		return false;
+	}
+	std::set<UString> seen;
+	bool ok = true;
+	for (auto &u : battle->units)
+	{
+		if (u.second->owner != state->getPlayer())
+		{
+			continue;
+		}
+		if (!seen.insert(u.second->agent.id).second)
+		{
+			LogError("Agent {0} is in the battle twice", u.second->agent.id);
+			ok = false;
+		}
+	}
+	LogInfo("Base defence: {0} agents in the building, {1} player units", playerAgents.size(),
+	        seen.size());
+	return ok;
+}
+
 int main(int argc, char **argv)
 {
 	config().addPositionalArgument("common", "Common gamestate to load");
@@ -1163,6 +1239,7 @@ int main(int argc, char **argv)
 	    {"civilian count", test_civilian_count},
 	    {"alien battle", test_alien_battle},
 	    {"raid battle", test_raid_battle},
+	    {"base investigation", test_base_investigation},
 	};
 	bool ok = true;
 	for (auto &t : tests)

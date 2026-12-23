@@ -680,6 +680,7 @@
     <member>interruptUnits</member>
     <member>skirmish</member>
     <member>relationshipsBeforeSkirmish</member>
+    <member>longTermRelationshipsBeforeSkirmish</member>
     <member>scoreBeforeSkirmish</member>
     <member>reinforcementsInterval</member>
     <member>ticksUntilNextReinforcement</member>
