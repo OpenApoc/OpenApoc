@@ -1,6 +1,7 @@
 #pragma once
 
 #include "game/state/city/vehiclemission.h"
+#include "game/state/gameeventtypes.h"
 #include "game/state/gametime.h"
 #include "game/state/rules/city/vehicletype.h"
 #include "game/state/shared/equipment.h"
@@ -9,6 +10,7 @@
 #include "library/strings.h"
 #include "library/vec.h"
 #include <list>
+#include <optional>
 
 // Uncomment to allow projectiles to shoot down friendly projectiles
 // #define DEBUG_ALLOW_PROJECTILE_ON_PROJECTILE_FRIENDLY_FIRE
@@ -366,6 +368,12 @@ class Vehicle : public StateObject<Vehicle>,
 	                                                 bool toBack = false);
 	// Replaces all missions with provided mission, returns true if successful
 	bool setMission(GameState &state, VehicleMission mission);
+	// The mission takes a docked vehicle out of its building
+	bool launches(const VehicleMission &mission) const;
+	// Raises the damage message for a hit that left the vehicle alive
+	void reportDamage(GameState &state, int healthBefore);
+	static std::optional<GameEventType> damageBand(int maxHealth, int healthBefore,
+	                                               int healthAfter);
 	bool clearMissions(GameState &state, bool forced = false);
 
 	// Pops all finished missions, returns true if popped

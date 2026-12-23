@@ -274,10 +274,12 @@ ConfigOptionBool optionPauseOnVehicleNoAmmo("Notifications.City", "VehicleNoAmmo
                                             tr("Weapon out of ammo"), true);
 ConfigOptionBool optionPauseOnVehicleLowFuel("Notifications.City", "VehicleLowFuel",
                                              tr("Vehicle low on fuel"), true);
+// The original never pauses for agents dying or arriving, or for a lost base
+// (doc/city-messages-spec.md)
 ConfigOptionBool optionPauseOnAgentDiedCity("Notifications.City", "AgentDiedCity",
-                                            tr("Agent has died"), true);
+                                            tr("Agent has died"), false);
 ConfigOptionBool optionPauseOnAgentArrived("Notifications.City", "AgentArrived",
-                                           tr("Agent arrived at base"), true);
+                                           tr("Agent arrived at base"), false);
 ConfigOptionBool optionPauseOnCargoArrived("Notifications.City", "CargoArrived",
                                            tr("Cargo has arrived at base"), true);
 ConfigOptionBool optionPauseOnTransferArrived("Notifications.City", "TransferArrived",
@@ -297,7 +299,7 @@ ConfigOptionBool optionPauseOnNotEnoughFuel("Notifications.City", "NotEnoughFuel
 ConfigOptionBool optionPauseOnUnauthorizedVehicle("Notifications.City", "UnauthorizedVehicle",
                                                   tr("Unauthorized vehicle detected"), true);
 ConfigOptionBool optionPauseOnBaseDestroyed("Notifications.City", "BaseDestroyed",
-                                            tr("X-COM base destroyed by hostile forces."), true);
+                                            tr("X-COM base destroyed by hostile forces."), false);
 ConfigOptionBool optionPauseOnHostileSpotted("Notifications.Battle", "HostileSpotted",
                                              tr("Hostile unit spotted"), true);
 ConfigOptionBool optionPauseOnHostileDied("Notifications.Battle", "HostileDied",

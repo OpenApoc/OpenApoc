@@ -33,6 +33,7 @@
 #include "game/state/rules/city/vammotype.h"
 #include "game/state/rules/city/vehicletype.h"
 #include "game/state/rules/doodadtype.h"
+#include "game/state/shared/aequipment.h"
 #include "game/state/shared/organisation.h"
 #include "game/state/shared/projectile.h"
 #include "game/state/tilemap/tilemap.h"
@@ -1335,6 +1336,8 @@ void GameState::updateEndOfFiveMinutes()
 		}
 	}
 
+	updateAgentRearm();
+
 	// Detection calculation stops when detection happens
 	for (auto &b : current_city->buildings)
 	{
@@ -1344,6 +1347,71 @@ void GameState::updateEndOfFiveMinutes()
 		{
 			break;
 		}
+	}
+}
+
+void GameState::updateAgentRearm()
+{
+	// The original tops up X-COM agents' clips from their base's stores every 5 minutes, and says
+	// so once per base (doc/city-messages-spec.md)
+	std::set<UString> rearmedBases;
+	for (auto &[id, agent] : agents)
+	{
+		if (agent->owner != player || !agent->currentBuilding || !agent->currentBuilding->base)
+		{
+			continue;
+		}
+		auto base = agent->currentBuilding->base;
+		for (auto &item : agent->equipment)
+		{
+			StateRef<AEquipmentType> ammoType;
+			if (item->type->type == AEquipmentType::Type::Ammo)
+			{
+				ammoType = item->type;
+			}
+			else if (item->type->type == AEquipmentType::Type::Weapon)
+			{
+				if (item->payloadType)
+				{
+					ammoType = item->payloadType;
+				}
+				else
+				{
+					for (auto it = item->type->ammo_types.rbegin();
+					     it != item->type->ammo_types.rend(); ++it)
+					{
+						if (base->inventoryAgentEquipment[it->id] > 0)
+						{
+							ammoType = *it;
+							break;
+						}
+					}
+				}
+			}
+			if (!ammoType || item->ammo >= ammoType->max_ammo)
+			{
+				continue;
+			}
+			// The clip's rounds go back to the stores, and it takes as many as it holds
+			auto &stored = base->inventoryAgentEquipment[ammoType.id];
+			const int before = item->ammo;
+			stored += before;
+			const int after = std::min<int>(stored, ammoType->max_ammo);
+			stored -= after;
+			item->ammo = after;
+			if (after > before)
+			{
+				if (item->type->type == AEquipmentType::Type::Weapon)
+				{
+					item->payloadType = ammoType;
+				}
+				rearmedBases.insert(base.id);
+			}
+		}
+	}
+	for (const auto &baseId : rearmedBases)
+	{
+		fw().pushEvent(new GameBaseEvent(GameEventType::AgentRearmed, {this, baseId}));
 	}
 }
 
@@ -1894,16 +1962,14 @@ void GameState::updateAfterBattle()
 	}
 }
 
-void GameState::logEvent(GameEvent *ev)
+std::vector<EventMessage> GameState::logEvent(GameEvent *ev)
 {
-	if (messages.size() == MAX_MESSAGES)
-	{
-		messages.pop_front();
-	}
 	Vec3<int> location = EventMessage::NO_LOCATION;
+	UString vehicle;
 	if (GameVehicleEvent *gve = dynamic_cast<GameVehicleEvent *>(ev))
 	{
 		location = gve->vehicle->position;
+		vehicle = gve->vehicle.id;
 	}
 	else if (GameBuildingEvent *gve = dynamic_cast<GameBuildingEvent *>(ev))
 	{
@@ -1932,7 +1998,27 @@ void GameState::logEvent(GameEvent *ev)
 		location = gsde->location;
 	}
 	// TODO: Other event types
-	messages.emplace_back(EventMessage{gameTime, ev->message(), location});
+	return logMessage(ev->message(), location, vehicle);
+}
+
+std::vector<EventMessage> GameState::logMessage(const UString &text, Vec3<int> location,
+                                                const UString &vehicle)
+{
+	std::vector<EventMessage> added;
+	for (const auto &line : EventMessage::split(text))
+	{
+		while (messages.size() >= MAX_MESSAGES)
+		{
+			messages.pop_front();
+		}
+		EventMessage message{gameTime, line, location};
+		message.city = current_city.id;
+		message.vehicle = vehicle;
+		message.id = ++lastMessageId;
+		messages.push_back(message);
+		added.push_back(message);
+	}
+	return added;
 }
 
 uint64_t getNextObjectID(GameState &state, const UString &objectPrefix)

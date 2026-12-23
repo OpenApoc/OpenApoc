@@ -19,6 +19,7 @@ class Sample;
 class Base;
 class Building;
 class Projectile;
+class EventMessage;
 class Organisation;
 class VehicleTileInfo;
 class Agent;
@@ -141,6 +142,7 @@ class CityView : public CityTileView
 
 	void setUpdateSpeed(CityUpdateSpeed updateSpeed);
 	void zoomLastEvent();
+	void centreOnMessage(const EventMessage &message);
 	void setSelectionState(CitySelectionState selectionState);
 	void setSelectedTab(int tabIndex);
 };

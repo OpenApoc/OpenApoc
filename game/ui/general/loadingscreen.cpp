@@ -10,6 +10,7 @@
 #include "framework/renderer.h"
 #include "game/state/gameevent.h"
 #include "game/state/gamestate.h"
+#include "game/state/message.h"
 #include "game/ui/tileview/battleview.h"
 #include <algorithm>
 

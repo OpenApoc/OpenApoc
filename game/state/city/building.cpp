@@ -976,7 +976,9 @@ void Building::alienMovement(GameState &state)
 
 void Building::underAttack(GameState &state, StateRef<Organisation> attacker)
 {
-	if (owner->isRelatedTo(attacker) == Organisation::Relation::Hostile)
+	// The original reports attacks in the human city only (doc/city-messages-spec.md)
+	if (owner->isRelatedTo(attacker) == Organisation::Relation::Hostile &&
+	    state.current_city.id == "CITYMAP_HUMAN")
 	{
 		std::list<StateRef<Vehicle>> toLaunch;
 		for (auto &v : currentVehicles)

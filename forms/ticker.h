@@ -22,7 +22,9 @@ class Ticker : public Control
 	int animTimer, displayTimer;
 
 	UString text;
+	uint64_t tag = 0;
 	std::queue<UString> messages;
+	std::queue<uint64_t> tags;
 	sp<BitmapFont> font;
 
   protected:
@@ -39,7 +41,10 @@ class Ticker : public Control
 	void update() override;
 	void unloadResources() override;
 
-	void addMessage(const UString &Text);
+	// The tag identifies the message to the owner; 0 is none
+	void addMessage(const UString &Text, uint64_t Tag = 0);
+	// The tag of the message being shown, 0 when none
+	uint64_t getTag() const { return text.empty() ? 0 : tag; }
 	bool hasMessages() const { return !text.empty() || !messages.empty(); }
 
 	sp<BitmapFont> getFont() const;

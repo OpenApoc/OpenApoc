@@ -73,11 +73,14 @@ void Ticker::update()
 			if (messages.empty())
 			{
 				text = "";
+				tag = 0;
 			}
 			else
 			{
 				text = messages.front();
 				messages.pop();
+				tag = tags.front();
+				tags.pop();
 			}
 		}
 	}
@@ -95,9 +98,10 @@ void Ticker::update()
 
 void Ticker::unloadResources() {}
 
-void Ticker::addMessage(const UString &Text)
+void Ticker::addMessage(const UString &Text, uint64_t Tag)
 {
 	messages.emplace(Text);
+	tags.emplace(Tag);
 	this->setDirty();
 }
 

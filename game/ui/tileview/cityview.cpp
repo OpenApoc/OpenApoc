@@ -1841,8 +1841,11 @@ void CityView::begin()
 	if (state->newGame)
 	{
 		state->newGame = false;
-		baseForm->findControlTyped<Ticker>("NEWS_TICKER")
-		    ->addMessage(tr("Welcome to X-COM Apocalypse"));
+		for (const auto &line :
+		     state->logMessage(tr("Welcome to X-COM Apocalypse"), EventMessage::NO_LOCATION))
+		{
+			baseForm->findControlTyped<Ticker>("NEWS_TICKER")->addMessage(line.text, line.id);
+		}
 	}
 }
 
@@ -3979,8 +3982,10 @@ bool CityView::handleGameStateEvent(Event *e)
 	}
 	if (!gameEvent->message().empty())
 	{
-		state->logEvent(gameEvent);
-		baseForm->findControlTyped<Ticker>("NEWS_TICKER")->addMessage(gameEvent->message());
+		for (const auto &line : state->logEvent(gameEvent))
+		{
+			baseForm->findControlTyped<Ticker>("NEWS_TICKER")->addMessage(line.text, line.id);
+		}
 		switch (gameEvent->type)
 		{
 			case GameEventType::AlienSpotted:
@@ -4068,6 +4073,13 @@ bool CityView::handleGameStateEvent(Event *e)
 	}
 	switch (gameEvent->type)
 	{
+		case GameEventType::UnauthorizedVehicle:
+			// The original drops ultra speed to the next one (doc/city-messages-spec.md)
+			if (updateSpeed == CityUpdateSpeed::Speed5)
+			{
+				setUpdateSpeed(CityUpdateSpeed::Speed4);
+			}
+			break;
 		case GameEventType::AlienTakeover:
 		{
 			// FIXME: Proper takeover message
@@ -4130,10 +4142,21 @@ bool CityView::handleGameStateEvent(Event *e)
 			state->weekScore.alienIncidents += ALIEN_INCIDENT_SCORE;
 			fw().soundBackend->playSample(
 			    pickRandom(state->rng, state->city_common_sample_list->alertSounds));
-			zoomLastEvent();
-			setUpdateSpeed(CityUpdateSpeed::Speed1);
-			fw().stageQueueCommand(
-			    {StageCmd::Command::PUSH, mksp<AlertScreen>(state, ev->building)});
+			if (!state->messages.empty())
+			{
+				setScreenCenterTile(state->messages.back().location);
+			}
+			// After the alert the original runs at slow speed if units were sent, and pauses
+			// otherwise (doc/city-messages-spec.md)
+			setUpdateSpeed(CityUpdateSpeed::Pause);
+			fw().stageQueueCommand({StageCmd::Command::PUSH,
+			                        mksp<AlertScreen>(state, ev->building,
+			                                          [this](bool unitsSent)
+			                                          {
+				                                          setUpdateSpeed(
+				                                              unitsSent ? CityUpdateSpeed::Speed1
+				                                                        : CityUpdateSpeed::Pause);
+			                                          })});
 			break;
 		}
 		case GameEventType::CommenceInvestigation:
@@ -4595,14 +4618,36 @@ void CityView::setUpdateSpeed(CityUpdateSpeed updateSpeed)
 
 void CityView::zoomLastEvent()
 {
-	if (!state->messages.empty())
+	// The original centres on the line the ticker shows (doc/city-messages-spec.md)
+	const auto tag = baseForm->findControlTyped<Ticker>("NEWS_TICKER")->getTag();
+	for (const auto &message : state->messages)
 	{
-		auto message = state->messages.back();
-		if (message.location != EventMessage::NO_LOCATION)
+		if (tag != 0 && message.id == tag)
 		{
-			setScreenCenterTile(message.location);
+			centreOnMessage(message);
+			return;
 		}
 	}
+}
+
+void CityView::centreOnMessage(const EventMessage &message)
+{
+	// A vehicle is followed to where it is now; either way the game pauses
+	auto vehicle = state->vehicles.find(message.vehicle);
+	if (!message.vehicle.empty() && vehicle != state->vehicles.end() &&
+	    vehicle->second->city == state->current_city)
+	{
+		setScreenCenterTile(vehicle->second->position);
+	}
+	else if (message.location != EventMessage::NO_LOCATION)
+	{
+		setScreenCenterTile(message.location);
+	}
+	else
+	{
+		return;
+	}
+	setUpdateSpeed(CityUpdateSpeed::Pause);
 }
 void CityView::setSelectionState(CitySelectionState selectionState)
 {

@@ -2,6 +2,7 @@
 
 #include "framework/stage.h"
 #include "library/sp.h"
+#include <functional>
 
 namespace OpenApoc
 {
@@ -18,9 +19,12 @@ class AlertScreen : public Stage
 	sp<GameState> state;
 	sp<Building> building;
 	sp<AgentAssignment> agentAssignment;
+	// Told whether units were sent when the screen closes
+	std::function<void(bool)> onClose;
 
   public:
-	AlertScreen(sp<GameState> state, sp<Building> building);
+	AlertScreen(sp<GameState> state, sp<Building> building,
+	            std::function<void(bool)> onClose = nullptr);
 	~AlertScreen() override;
 	// Stage control
 	void begin() override;

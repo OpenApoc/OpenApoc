@@ -20,10 +20,14 @@ namespace OpenApoc
 MessageLogScreen::MessageLogScreen(sp<GameState> state, CityView &cityView)
     : Stage(), menuform(ui().getForm("messagelog")), state(state)
 {
+	// The current city's lines only (doc/city-messages-spec.md)
 	auto listbox = menuform->findControlTyped<ListBox>("LISTBOX_MESSAGES");
 	for (EventMessage message : state->messages)
 	{
-		listbox->addItem(createMessageRow(message, state, cityView));
+		if (message.city.empty() || message.city == state->current_city.id)
+		{
+			listbox->addItem(createMessageRow(message, state, cityView));
+		}
 	}
 	this->update();
 	listbox->scroller->scrollMax();
@@ -49,7 +53,7 @@ sp<Control> MessageLogScreen::createMessageRow(EventMessage message, sp<GameStat
 	return createMessageRow(message, state,
 	                        [message, state, &cityView](Event *)
 	                        {
-		                        cityView.setScreenCenterTile(message.location);
+		                        cityView.centreOnMessage(message);
 		                        fw().stageQueueCommand({StageCmd::Command::POP});
 	                        });
 }
@@ -90,7 +94,7 @@ sp<Control> MessageLogScreen::createMessageRow(EventMessage message,
 	text->Size = {328, HEIGHT};
 	text->TextVAlign = VerticalAlignment::Centre;
 
-	if (message.location != EventMessage::NO_LOCATION)
+	if (message.location != EventMessage::NO_LOCATION || !message.vehicle.empty())
 	{
 		auto btnImage = fw().data->loadImage(
 		    "PCK:xcom3/ufodata/newbut.pck:xcom3/ufodata/newbut.tab:57:ui/menuopt.pal");
