@@ -141,7 +141,7 @@ vcpkg --triplet x86-windows install sdl3 boost-locale boost-program-options boos
 
 depending on your Linux-distro:
 
-* On Ubuntu (25.04 or newer, older releases do not package SDL3 and need it built from source), install the following packages:
+* On Ubuntu (26.04 or newer; older releases do not package SDL3 3.2.12 or newer and need it built from source), install the following packages:
 
 ```sh
 sudo apt-get install libsdl3-dev cmake build-essential git libunwind8-dev libboost-locale-dev libboost-program-options-dev qt6-base-dev libvorbis-dev

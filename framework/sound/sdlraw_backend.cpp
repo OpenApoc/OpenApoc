@@ -54,7 +54,8 @@ static bool ConvertAudio(AudioFormat input_format, SDL_AudioSpec &output_spec, i
 	if (input_spec.format == output_spec.format && input_spec.channels == output_spec.channels &&
 	    input_spec.freq == output_spec.freq)
 	{
-		// No conversion needed
+		// No conversion needed, but drop the unused end of a partly filled buffer
+		samples.resize(input_size_bytes);
 		return true;
 	}
 
