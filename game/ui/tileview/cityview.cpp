@@ -3998,18 +3998,18 @@ bool CityView::handleGameStateEvent(Event *e)
 			}
 			case GameEventType::VehicleWithAlienLootInBaseWithNoContainment:
 			{
+				// The options run when a button is clicked, after this event is gone, so they
+				// keep their own reference to the vehicle
 				const auto vehicleEvent = dynamic_cast<GameVehicleEvent *>(e);
-				auto &vehicle = vehicleEvent->vehicle;
-				auto &cargo = vehicle->cargo;
-				auto &missions = vehicle->missions;
-				const auto &currentBuilding = vehicle->currentBuilding;
-				const auto &currentBase = currentBuilding->base;
+				StateRef<Vehicle> vehicle = vehicleEvent->vehicle;
+				const auto &currentBase = vehicle->currentBuilding->base;
 
 				// Do nothing to keep aliens on board
 				// Aliens are not destroyed and not stored into base
 				std::function<void()> keepOnBoardOption = std::function<void()>(
-				    [&]
+				    [this, vehicle]() mutable
 				    {
+					    auto &missions = vehicle->missions;
 					    // We are not allowed to call vehicle->clearMissions from here since it will
 					    // raise an exception.
 					    // We also need to add an offerService mission, otherwise
@@ -4019,19 +4019,24 @@ bool CityView::handleGameStateEvent(Event *e)
 					    // When Vehicle::updateCargo runs, it will detect this offerService mission
 					    // pending and will not try to ferry this alien cargo again.
 					    missions.clear();
-					    missions.push_back(
-					        VehicleMission::offerService(*state, *vehicle, currentBuilding));
+					    missions.push_back(VehicleMission::offerService(*state, *vehicle,
+					                                                    vehicle->currentBuilding));
 				    });
 
 				// Destroy all aliens in vehicle
 				std::function<void()> destroyOption = std::function<void()>(
-				    [&]
+				    [vehicle]() mutable
 				    {
+					    auto &cargo = vehicle->cargo;
 					    for (auto it = cargo.begin(); it != cargo.end();)
 					    {
 						    if (it->type == Cargo::Type::Bio)
 						    {
 							    it = cargo.erase(it);
+						    }
+						    else
+						    {
+							    ++it;
 						    }
 					    }
 				    });
