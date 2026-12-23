@@ -1,7 +1,7 @@
 # Battle AI: the beta build compared with the release
 
-Clean-room behaviour notes, written from analysis of the original executables. They contain no
-original code, decompiler output or disassembly; the raw analysis artifacts stay in the private
+Reverse-engineered behaviour notes, written from analysis of the original executables. They contain
+no original code, decompiler output or disassembly; the raw analysis artifacts stay in the private
 reverse-engineering workspace and must not be copied into OpenApoc.
 
 Status: second pass, 2026-12-03. Every function of the battle AI was paired between the beta and

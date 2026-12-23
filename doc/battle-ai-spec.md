@@ -1,7 +1,7 @@
 # Battle AI: behaviour of the original game
 
-Clean-room behaviour notes, written from analysis of the original executables. They contain no
-original code, decompiler output or disassembly; the raw analysis artifacts stay in the private
+Reverse-engineered behaviour notes, written from analysis of the original executables. They contain
+no original code, decompiler output or disassembly; the raw analysis artifacts stay in the private
 reverse-engineering workspace and must not be copied into OpenApoc.
 
 Status: third pass, 2026-12-03. The architecture, the data files, the decision cycle, the model
