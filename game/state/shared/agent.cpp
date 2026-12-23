@@ -20,8 +20,10 @@
 namespace OpenApoc
 {
 
-static const unsigned TICKS_PER_PHYSICAL_TRAINING = 4 * TICKS_PER_HOUR;
-static const unsigned TICKS_PER_PSI_TRAINING = 4 * TICKS_PER_HOUR;
+// Training progress needed by midnight for a set of rolls (doc/healing-training-repair-spec.md)
+static const int TRAINING_PROGRESS_NEEDED = 160;
+// Healing progress per point of health
+static const int HEALING_PROGRESS_PER_HEALTH = 48;
 
 template <> sp<Agent> StateObject<Agent>::get(const GameState &state, const UString &id)
 {
@@ -1070,66 +1072,49 @@ void Agent::updateEachSecond(GameState &state)
 	}
 }
 
-void Agent::updateDaily(GameState &state [[maybe_unused]]) { recentlyFought = false; }
-
-void Agent::updateHourly(GameState &state)
+void Agent::updateDaily(GameState &state)
 {
-	StateRef<Base> base;
-	if (currentBuilding == homeBuilding)
+	// The original heals and trains X-COM staff at midnight with the progress of the day
+	// (doc/healing-training-repair-spec.md)
+	if (owner != state.getPlayer())
 	{
-		// agent is in home building
-		base = currentBuilding->base;
-	}
-	else if (currentVehicle && currentVehicle->currentBuilding == homeBuilding)
-	{
-		// agent is in a vehicle stationed in home building
-		base = currentVehicle->currentBuilding->base;
-	}
-
-	if (!base)
-	{
-		// not in a base
 		return;
 	}
-
-	// Heal
-	if (modified_stats.health < current_stats.health && !recentlyFought)
+	modified_stats.health =
+	    std::min(modified_stats.health + healingProgress / HEALING_PROGRESS_PER_HEALTH,
+	             current_stats.health);
+	healingProgress = 0;
+	if (!type->canTrain)
 	{
-		auto usage = base->getUsage(state, FacilityType::Capacity::Medical);
-		if (usage < 999.f)
-		{
-			usage = std::max(100.f, usage);
-			// As per Roger Wong's guide, healing is 0.8 points an hour
-			healingProgress += 80.0f / usage;
-			if (healingProgress > 1.0f)
-			{
-				healingProgress -= 1.0f;
-				modified_stats.health++;
-			}
-		}
+		return;
 	}
-	// Train
-	if (trainingAssignment != TrainingAssignment::None)
+	if (physicalTrainingProgress >= TRAINING_PROGRESS_NEEDED)
 	{
-		auto usage = base->getUsage(state, trainingAssignment == TrainingAssignment::Physical
-		                                       ? FacilityType::Capacity::Training
-		                                       : FacilityType::Capacity::Psi);
-		if (usage < 999.f)
-		{
-			usage = std::max(100.f, usage);
-			// As per Roger Wong's guide
-			auto mult = config().getFloat("OpenApoc.Cheat.StatGrowthMultiplier");
-			if (trainingAssignment == TrainingAssignment::Physical)
-			{
-				trainPhysical(state, TICKS_PER_HOUR * 100 / usage * mult);
-			}
-			else
-			{
-				trainPsi(state, TICKS_PER_HOUR * 100 / usage * mult);
-			}
-		}
+		physicalTrainingProgress = 0;
+		trainPhysical(state, 1);
+	}
+	if (psiTrainingProgress >= TRAINING_PROGRESS_NEEDED)
+	{
+		psiTrainingProgress = 0;
+		trainPsi(state, 1);
 	}
 }
+
+StateRef<Base> Agent::getHomeBaseIfThere() const
+{
+	if (!homeBuilding || !homeBuilding->base)
+	{
+		return {};
+	}
+	if (currentBuilding == homeBuilding ||
+	    (currentVehicle && currentVehicle->currentBuilding == homeBuilding))
+	{
+		return homeBuilding->base;
+	}
+	return {};
+}
+
+bool Agent::isWounded() const { return modified_stats.health < current_stats.health; }
 
 void Agent::updateMovement(GameState &state, unsigned ticks)
 {
@@ -1185,19 +1170,13 @@ void Agent::updateMovement(GameState &state, unsigned ticks)
 	}
 }
 
-void Agent::trainPhysical(GameState &state, unsigned ticks)
+void Agent::trainPhysical(GameState &state, int days)
 {
-	trainingPhysicalTicksAccumulated += ticks;
-	while (trainingPhysicalTicksAccumulated >= TICKS_PER_PHYSICAL_TRAINING)
+	// The original's rolls: each stat rises by one with the chance of what it lacks to 100 (stamina
+	// to 200, accuracy to 96); OpenApoc keeps stamina x 10 (doc/healing-training-repair-spec.md)
+	for (int day = 0; day < days; day++)
 	{
-		trainingPhysicalTicksAccumulated -= TICKS_PER_PHYSICAL_TRAINING;
-
-		if (randBoundsExclusive(state.rng, 0, 100) >= current_stats.health)
-		{
-			current_stats.health++;
-			modified_stats.health++;
-		}
-		if (randBoundsExclusive(state.rng, 0, 100) >= current_stats.accuracy)
+		if (randBoundsExclusive(state.rng, 0, 100) < 96 - current_stats.accuracy)
 		{
 			current_stats.accuracy++;
 		}
@@ -1210,56 +1189,47 @@ void Agent::trainPhysical(GameState &state, unsigned ticks)
 			current_stats.speed++;
 			current_stats.restoreTU();
 		}
-		if (randBoundsExclusive(state.rng, 0, 2000) >= current_stats.stamina)
-		{
-			current_stats.stamina += 20;
-		}
 		if (randBoundsExclusive(state.rng, 0, 100) >= current_stats.strength)
 		{
 			current_stats.strength++;
+		}
+		if (randBoundsExclusive(state.rng, 0, 200) >= current_stats.stamina / 10)
+		{
+			current_stats.stamina += 10;
+		}
+		if (randBoundsExclusive(state.rng, 0, 100) >= current_stats.health)
+		{
+			current_stats.health++;
+			modified_stats.health++;
 		}
 		updateModifiedStats();
 	}
 }
 
-void Agent::trainPsi(GameState &state, unsigned ticks)
+void Agent::trainPsi(GameState &state, int days)
 {
-	trainingPsiTicksAccumulated += ticks;
-	while (trainingPsiTicksAccumulated >= TICKS_PER_PSI_TRAINING)
+	// The original's rolls: attack and defence gain a twentieth of psi energy, energy gains one,
+	// each with the chance of three times its initial value less its current one; attack and
+	// energy stop at 100, defence at 99 (doc/healing-training-repair-spec.md)
+	for (int day = 0; day < days; day++)
 	{
-		trainingPsiTicksAccumulated -= TICKS_PER_PSI_TRAINING;
-
-		// FIXME: Ensure correct
-		// Roger Wong gives this info:
-		// - Improve up to 3x base value
-		// - Chance is 100 - (3 x current - initial)
-		// - Hybrids have much higher chance to improve and humans hardly ever improve
-		// This seems very wong (lol)!
-		//	 For example, if initial is 50, no improvement ever possible because 100 - (150-50) = 0
-		// already)
-		//   Or, for initial 10, even at 30 the formula would be 100 - (90-10) = 20% improve chance
-		//   In this formula the bigger is the initial stat, the harder it is to improve
-		// Therefore, we'll use a formula that makes sense and follows what he said.
-		// Properties of our formula:
-		// - properly gives 0 chance when current = 3x initial
-		// - gives higher chance with higher initial values
-
 		if (randBoundsExclusive(state.rng, 0, 100) <
 		    3 * initial_stats.psi_attack - current_stats.psi_attack)
 		{
-			current_stats.psi_attack += current_stats.psi_energy / 20;
+			current_stats.psi_attack =
+			    std::min(100, current_stats.psi_attack + current_stats.psi_energy / 20);
 		}
 		if (randBoundsExclusive(state.rng, 0, 100) <
 		    3 * initial_stats.psi_defence - current_stats.psi_defence)
 		{
-			current_stats.psi_defence += current_stats.psi_energy / 20;
+			current_stats.psi_defence =
+			    std::min(99, current_stats.psi_defence + current_stats.psi_energy / 20);
 		}
 		if (randBoundsExclusive(state.rng, 0, 100) <
 		    3 * initial_stats.psi_energy - current_stats.psi_energy)
 		{
-			current_stats.psi_energy++;
+			current_stats.psi_energy = std::min(100, current_stats.psi_energy + 1);
 		}
-
 		updateModifiedStats();
 	}
 }
