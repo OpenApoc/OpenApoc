@@ -121,6 +121,8 @@ class GameState : public std::enable_shared_from_this<GameState>
 	int baseIndex = 1;
 	int difficulty = 0;
 	bool fundingTerminated = false;
+	// The weekly funding screen has shown why funding stopped (it shows nothing afterwards)
+	bool fundingTerminationShown = false;
 	bool firstDetection = false;
 	uint64_t nextInvasion = 0;
 
