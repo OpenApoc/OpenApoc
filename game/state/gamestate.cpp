@@ -885,6 +885,8 @@ void GameState::invasion()
 	}
 	nextInvasion = gameTime.getTicks() + 24 * TICKS_PER_HOUR +
 	               randBoundsInclusive(rng, 0, (int)(72 * TICKS_PER_HOUR));
+	// The human city's gates move with every incursion (doc/alien-dimension-spec.md)
+	invadedCity->generatePortals(*this);
 
 	auto invadingCity = StateRef<City>{this, "CITYMAP_ALIEN"};
 	auto invadingOrg = StateRef<Organisation>{this, "ORG_ALIEN"};
@@ -1210,7 +1212,11 @@ void GameState::update(unsigned int ticks)
 
 		gameTime.addTicks(ticks);
 
-		if (gameTime.getTicks() > nextInvasion)
+		// The original runs the human city's periodic steps only while the human city is the
+		// current one; the time spent in the alien dimension is not the human city's
+		// (doc/alien-dimension-spec.md, setCityClock)
+		const bool inHumanCity = current_city.id == "CITYMAP_HUMAN";
+		if (inHumanCity && gameTime.getTicks() > nextInvasion)
 		{
 			invasion();
 		}
@@ -1218,19 +1224,19 @@ void GameState::update(unsigned int ticks)
 		{
 			this->updateEndOfSecond();
 		}
-		if (gameTime.fiveMinutesPassed())
+		if (gameTime.fiveMinutesPassed() && inHumanCity)
 		{
 			this->updateEndOfFiveMinutes();
 		}
-		if (gameTime.hourPassed())
+		if (gameTime.hourPassed() && inHumanCity)
 		{
 			this->updateEndOfHour();
 		}
-		if (gameTime.dayPassed())
+		if (gameTime.dayPassed() && inHumanCity)
 		{
 			this->updateEndOfDay();
 		}
-		if (gameTime.weekPassed())
+		if (gameTime.weekPassed() && inHumanCity)
 		{
 			this->updateEndOfWeek(false);
 		}
@@ -1780,6 +1786,31 @@ void GameState::updateOrgFinances()
 
 		// make sure we're not losing money
 		b->currentWage = (wage < profitabilityLimit) ? wage : profitabilityLimit;
+	}
+}
+
+void GameState::setCityClock(bool toAlienDimension, bool dayEnded)
+{
+	uint64_t dayStart = gameTime.getTicks() / TICKS_PER_DAY * TICKS_PER_DAY;
+	if (toAlienDimension)
+	{
+		// Entered at midnight: the alien dimension starts at a random time of the new date
+		gameTime = GameTime(dayStart + randBoundsInclusive(rng, 0, 11) * TICKS_PER_HOUR +
+		                    randBoundsInclusive(rng, 0, 59) * TICKS_PER_MINUTE +
+		                    randBoundsInclusive(rng, 0, 59) * TICKS_PER_SECOND);
+		return;
+	}
+	// Back to the human city at the start of the date the alien dimension played, whether it
+	// played to midnight or ended early
+	if (dayEnded && dayStart >= TICKS_PER_DAY)
+	{
+		dayStart -= TICKS_PER_DAY;
+	}
+	gameTime = GameTime(dayStart);
+	for (auto &v : vehicles)
+	{
+		v.second->ticksAutoActionAvailable =
+		    std::min(v.second->ticksAutoActionAvailable, gameTime.getTicks());
 	}
 }
 

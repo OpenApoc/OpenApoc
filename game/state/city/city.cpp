@@ -319,7 +319,14 @@ void City::dailyLoop(GameState &state)
 	}
 }
 
-void City::weeklyLoop(GameState &state) { generatePortals(state); }
+void City::weeklyLoop(GameState &state)
+{
+	// The human city's gates move with each incursion instead (GameState::invasion)
+	if (id != "CITYMAP_HUMAN")
+	{
+		generatePortals(state);
+	}
+}
 
 bool City::canPlacePortal(Vec3<float> position)
 {
