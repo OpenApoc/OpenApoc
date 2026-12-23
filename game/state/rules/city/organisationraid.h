@@ -17,7 +17,8 @@ class OrganisationRaid
 		Raid = 2,
 		Storm = 3,
 		UnauthorizedVehicle = 4,
-		Treaty = 5
+		Treaty = 5,
+		Incite = 6
 	};
 
 	int nextRaidTimer = 0;

@@ -74,6 +74,9 @@
     <member>fundingTerminated</member>
     <member>firstDetection</member>
     <member>nextInvasion</member>
+    <member>diplomacyCheckIndex</member>
+    <member>policeHovercarsPending</member>
+    <member>policeCarsPending</member>
   </object>
   <object external="true">
     <name>BattleMapTileset</name>
@@ -1350,6 +1353,7 @@
     <value>Storm</value>
     <value>UnauthorizedVehicle</value>
     <value>Treaty</value>
+    <value>Incite</value>
   </enum>
   <object>
     <name>OrganisationRaid</name>
@@ -1413,6 +1417,7 @@
     <member>takenOver</member>
     <member>militarized</member>
     <member>initiatesDiplomacy</member>
+    <member>purchaseShare</member>
     <member>providesTransportationServices</member>
     <member>tech_level</member>
     <member>average_guards</member>
@@ -1423,7 +1428,6 @@
     <member>icon</member>
     <member>current_relations</member>
     <member>long_term_relations</member>
-    <member>previous_relations</member>
     <member>ufopaedia_entry</member>
     <member>raid_missions</member>
     <member>recurring_missions</member>

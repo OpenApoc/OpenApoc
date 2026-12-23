@@ -268,6 +268,14 @@ class GameState : public std::enable_shared_from_this<GameState>
 
 	void updateEndOfSecond();
 	void updateEndOfFiveMinutes();
+	void updateDiplomacyCheck();
+	void updatePoliceReplacement();
+	// Megapol police lost from the city and not yet replaced
+	// (doc/organisation-events-vehicles-spec.md 4)
+	int policeHovercarsPending = 0;
+	int policeCarsPending = 0;
+	// The organisation the next hourly diplomacy check looks at
+	unsigned diplomacyCheckIndex = 0;
 	void updateEndOfHour();
 	void updateEndOfDay();
 	void updateEndOfWeek(bool gameStart);

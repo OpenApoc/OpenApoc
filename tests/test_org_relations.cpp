@@ -284,56 +284,38 @@ static bool test_funding_modifier(sp<GameState> state)
 	return ok;
 }
 
-// long_term_relations should stay put across ordinary adjustRelationTo() calls and daily
-// updates, and only move when a qualifying narrative event (here, a forced treaty) happens.
-static bool test_long_term_event_gated(sp<GameState> state)
+// The original checks one organisation an hour: it remembers its attitude to X-COM at each check,
+// and only routine changes in between move the current one (doc/relations-bribes-spec.md 2.1)
+static bool test_hourly_check_remembers(sp<GameState> state)
 {
-	LogInfo("Testing long_term_relations is event-gated...");
+	LogInfo("Testing the hourly diplomacy check...");
 
-	auto org = state->getOrganisation("ORG_MEGAPOL");
 	auto player = state->getPlayer();
+	auto org = state->getOrganisation("ORG_MEGAPOL");
 
+	state->current_battle = nullptr;
+	org->current_relations[player] = 20.0f;
 	org->long_term_relations[player] = 0.0f;
-	org->current_relations[player] = 0.0f;
-
-	// Routine friction: several ordinary relation adjustments
-	for (int i = 0; i < 5; i++)
-	{
-		org->adjustRelationTo(*state, player, -6.0f);
-	}
-
+	org->adjustRelationTo(*state, player, -5.0f);
 	if (!nearlyEqual(org->long_term_relations[player], 0.0f))
 	{
-		LogError("Expected long_term_relations untouched by routine adjustRelationTo calls, "
-		         "got {0}",
+		LogError("Expected the last check untouched by a relation change, got {0}",
 		         org->long_term_relations[player]);
 		return false;
 	}
 
-	// A daily update should not re-baseline long_term_relations either
-	org->updateRelations(player);
-
-	if (!nearlyEqual(org->long_term_relations[player], 0.0f))
+	// Run checks until Megapol's turn comes
+	for (size_t i = 0; i < state->organisations.size(); i++)
 	{
-		LogError("Expected long_term_relations untouched by updateRelations(), got {0}",
-		         org->long_term_relations[player]);
-		return false;
+		state->updateDiplomacyCheck();
+		if (nearlyEqual(org->long_term_relations[player], 15.0f))
+		{
+			LogInfo("Hourly diplomacy check test passed");
+			return true;
+		}
 	}
-
-	// A qualifying narrative event (forced alliance treaty) should re-baseline it
-	org->signTreatyWith(*state, player, 0, true);
-
-	if (!nearlyEqual(org->long_term_relations[player], 100.0f) ||
-	    !nearlyEqual(org->current_relations[player], 100.0f))
-	{
-		LogError("Expected forced treaty to snap both current and long_term to 100, got "
-		         "current={0} long_term={1}",
-		         org->current_relations[player], org->long_term_relations[player]);
-		return false;
-	}
-
-	LogInfo("Long-term event-gating test passed");
-	return true;
+	LogError("Expected Megapol's check to remember 15, got {0}", org->long_term_relations[player]);
+	return false;
 }
 
 // A treaty brings a negative relation to 0 and improves any other by 25, up to 100.
@@ -364,44 +346,43 @@ static bool test_treaty_improvement(sp<GameState> state)
 	return true;
 }
 
-// updateRelations()'s day-over-day delta (used for the bribe-request diplomacy trigger) must
-// keep working exactly as before, now that it is decoupled from long_term_relations.
-static bool test_daily_delta_unaffected(sp<GameState> state)
+// A settlement buys the smallest multiple of 5 that reaches the next band
+// (doc/relations-bribes-spec.md 2.2)
+static bool test_settlement_steps(sp<GameState> state)
 {
-	LogInfo("Testing day-over-day relationship delta is unaffected by event-gating...");
+	LogInfo("Testing settlement steps...");
 
-	auto org = state->getOrganisation("ORG_MEGAPOL");
 	auto player = state->getPlayer();
-
-	org->current_relations[player] = 0.0f;
-	org->previous_relations[player] = 0.0f;
-	org->long_term_relations[player] = 0.0f;
-
-	org->current_relations[player] = -20.0f;
-	float delta = org->updateRelations(player);
-
-	if (!nearlyEqual(delta, -20.0f))
+	auto org = state->getOrganisation("ORG_MEGAPOL");
+	const std::vector<std::pair<float, int>> cases = {
+	    {-60.0f, 15}, {-50.0f, 5}, {-30.0f, 10}, {0.0f, 25}, {24.0f, 5}, {25.0f, 50}, {80.0f, 0}};
+	for (const auto &[relation, step] : cases)
 	{
-		LogError("Expected a -20 day-over-day delta, got {0}", delta);
+		org->current_relations[player] = relation;
+		if (org->settlementStep(player) != step)
+		{
+			LogError("Expected a step of {0} from {1}, got {2}", step, relation,
+			         org->settlementStep(player));
+			return false;
+		}
+	}
+	org->current_relations[player] = -50.0f;
+	if (org->isRelatedTo(player) != Organisation::Relation::Hostile)
+	{
+		LogError("Expected -50 to be hostile");
+		return false;
+	}
+	org->current_relations[player] = -25.0f;
+	if (org->isRelatedTo(player) != Organisation::Relation::Unfriendly)
+	{
+		LogError("Expected -25 to be unfriendly");
 		return false;
 	}
 
-	// Next day, nothing changes: delta should now be 0, since previous_relations tracks yesterday
-	delta = org->updateRelations(player);
-	if (!nearlyEqual(delta, 0.0f))
-	{
-		LogError("Expected a 0 day-over-day delta on an unchanged day, got {0}", delta);
-		return false;
-	}
-
-	LogInfo("Day-over-day delta test passed");
+	LogInfo("Settlement step test passed");
 	return true;
 }
 
-// Vehicle::adjustRelationshipOnDowned() is the real call site that drives the ripple in play:
-// a downed craft's owner takes the direct hit, third parties ripple off it, and (this is the
-// player-visible fix) the victim must not double-count itself as its own "ally" the way the
-// pre-refactor hand-rolled loop did.
 static bool test_vehicle_downed_relation_adjustment(sp<GameState> state)
 {
 	LogInfo("Testing Vehicle::adjustRelationshipOnDowned drives the shared ripple...");
@@ -415,9 +396,7 @@ static bool test_vehicle_downed_relation_adjustment(sp<GameState> state)
 
 	state->current_battle = nullptr;
 
-	// Not hostile (isRelatedTo < -50 would be Hostile and take the -5 branch instead); this
-	// keeps us on the "lose 30 points" branch that matches the -30 delta the measured numbers
-	// below assume.
+	// The original: brought down costs 20 (doc/relations-bribes-spec.md 3)
 	victimOrg->current_relations[attackerOrg] = 20.0f;
 	attackerOrg->current_relations[victimOrg] = 20.0f;
 
@@ -450,17 +429,18 @@ static bool test_vehicle_downed_relation_adjustment(sp<GameState> state)
 	state->vehicles.erase(victimVehicleId);
 	state->vehicles.erase(attackerVehicleId);
 
-	if (!nearlyEqual(thirdHigh->current_relations[attackerOrg], -11.1f))
+	// Whole points: 74 / 2 = 37, 37 x -20 / 100 = -7
+	if (!nearlyEqual(thirdHigh->current_relations[attackerOrg], -7.0f))
 	{
-		LogError("Expected a third party at relation 74 to the victim to move -11.1 toward the "
+		LogError("Expected a third party at relation 74 to the victim to move -7 toward the "
 		         "attacker, got {0}",
 		         thirdHigh->current_relations[attackerOrg]);
 		return false;
 	}
 
-	if (!nearlyEqual(thirdMid->current_relations[attackerOrg], -7.5f))
+	if (!nearlyEqual(thirdMid->current_relations[attackerOrg], -5.0f))
 	{
-		LogError("Expected a third party at relation 50 to the victim to move -7.5 toward the "
+		LogError("Expected a third party at relation 50 to the victim to move -5 toward the "
 		         "attacker, got {0}",
 		         thirdMid->current_relations[attackerOrg]);
 		return false;
@@ -473,22 +453,20 @@ static bool test_vehicle_downed_relation_adjustment(sp<GameState> state)
 		return false;
 	}
 
-	if (!nearlyEqual(thirdNeg->current_relations[attackerOrg], 7.5f))
+	if (!nearlyEqual(thirdNeg->current_relations[attackerOrg], 5.0f))
 	{
-		LogError("Expected a third party at relation -100 to the victim to move +7.5 toward "
+		LogError("Expected a third party at relation -100 to the victim to move +5 toward "
 		         "the attacker, got {0}",
 		         thirdNeg->current_relations[attackerOrg]);
 		return false;
 	}
 
-	// The single most player-visible part of the fix: the victim's own relation to the
-	// attacker must move by exactly the requested -30, not -45. Before f13df229 the victim
-	// was not excluded from its own ripple loop, and getRelationTo(self) returns 100, so it
-	// took an extra -15 hit as its own "ally".
-	if (!nearlyEqual(victimOrg->current_relations[attackerOrg], -10.0f))
+	// The victim's own relation to the attacker must move by exactly the requested -20: the
+	// victim is excluded from its own ripple loop.
+	if (!nearlyEqual(victimOrg->current_relations[attackerOrg], 0.0f))
 	{
-		LogError("Expected victim's own relation to attacker to move by exactly -30 (20 -> "
-		         "-10), got {0}",
+		LogError("Expected victim's own relation to attacker to move by exactly -20 (20 -> "
+		         "0), got {0}",
 		         victimOrg->current_relations[attackerOrg]);
 		return false;
 	}
@@ -541,9 +519,9 @@ int main(int argc, char **argv)
 	ok &= test_mirror_fires_during_battle(state);
 	ok &= test_no_ripple_by_default(state);
 	ok &= test_funding_modifier(state);
-	ok &= test_long_term_event_gated(state);
 	ok &= test_treaty_improvement(state);
-	ok &= test_daily_delta_unaffected(state);
+	ok &= test_hourly_check_remembers(state);
+	ok &= test_settlement_steps(state);
 	ok &= test_vehicle_downed_relation_adjustment(state);
 
 	if (!ok)

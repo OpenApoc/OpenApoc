@@ -529,6 +529,97 @@ void GameState::fillOrgStartingProperty()
 			    m.pattern.minIntervalRepeat / 2;
 		}
 	}
+
+	// The original's starting fleets, then two rounds of purchases and of police replacement
+	// (doc/organisation-events-vehicles-spec.md 3, 4)
+	const std::map<UString, std::map<UString, int>> startingFleets = {
+	    {"ORG_MEGAPOL", {{"VEHICLETYPE_POLICE_HOVERCAR", 5}, {"VEHICLETYPE_POLICE_CAR", 5}}},
+	    {"ORG_PSYKE", {{"VEHICLETYPE_STORMDOG", 3}, {"VEHICLETYPE_VALKYRIE_INTERCEPTOR", 1}}},
+	    {"ORG_DIABLO", {{"VEHICLETYPE_STORMDOG", 3}, {"VEHICLETYPE_VALKYRIE_INTERCEPTOR", 1}}},
+	    {"ORG_OSIRON", {{"VEHICLETYPE_STORMDOG", 3}, {"VEHICLETYPE_VALKYRIE_INTERCEPTOR", 1}}}};
+	for (const auto &[orgId, fleet] : startingFleets)
+	{
+		auto org = organisations.find(orgId);
+		if (org == organisations.end())
+		{
+			continue;
+		}
+		for (const auto &[typeId, count] : fleet)
+		{
+			for (int i = 0; i < count; i++)
+			{
+				org->second->addVehicle(*this, {this, typeId});
+			}
+		}
+	}
+	for (int i = 0; i < 2; i++)
+	{
+		for (auto &o : this->organisations)
+		{
+			o.second->purchaseVehicles(*this);
+		}
+	}
+	policeHovercarsPending += 3;
+	policeCarsPending += 3;
+	updatePoliceReplacement();
+}
+
+void GameState::updatePoliceReplacement()
+{
+	// The original relaunches Megapol's police lost from the city, one per pending loss, from its
+	// stock, unless more than 10 Megapol vehicles of the kind are already out; then the pending
+	// count is cleared (doc/organisation-events-vehicles-spec.md 4)
+	auto megapol = organisations.find("ORG_MEGAPOL");
+	if (megapol == organisations.end())
+	{
+		return;
+	}
+	StateRef<Organisation> megapolRef = {this, megapol->first};
+	StateRef<City> humanCity = {this, "CITYMAP_HUMAN"};
+	auto replace = [&](int &pending, const UString &typeId, bool flying)
+	{
+		int launched = 0;
+		for (int i = 0; i < pending; i++)
+		{
+			int out = 0;
+			sp<Vehicle> parked;
+			for (auto &[id, v] : vehicles)
+			{
+				if (v->owner != megapolRef || v->city != humanCity || v->crashed)
+				{
+					continue;
+				}
+				const bool isFlying = v->type->type != VehicleType::Type::Road &&
+				                      v->type->type != VehicleType::Type::ATV;
+				if (!v->currentBuilding && isFlying == flying)
+				{
+					out++;
+				}
+				else if (v->currentBuilding && v->type.id == typeId && !parked)
+				{
+					parked = v;
+				}
+			}
+			if (out > 10)
+			{
+				pending = 0;
+				return;
+			}
+			if (!parked)
+			{
+				break;
+			}
+			auto target = megapol->second->pickRandomBuilding(*this, humanCity);
+			if (target)
+			{
+				parked->setMission(*this, VehicleMission::gotoBuilding(*this, *parked, target));
+			}
+			launched++;
+		}
+		pending -= launched;
+	};
+	replace(policeHovercarsPending, "VEHICLETYPE_POLICE_HOVERCAR", true);
+	replace(policeCarsPending, "VEHICLETYPE_POLICE_CAR", false);
 }
 
 void GameState::startGame()
@@ -560,28 +651,27 @@ void GameState::startGame()
 			{
 				continue;
 			}
-			// First step: adjust based on difficulty
-			// higher difficulty will produce a bigger sway
+			// The original (doc/relations-bribes-spec.md 4): first a random +- 10, then the
+			// difficulty's sway on the result
+			entry.second += randBoundsInclusive(rng, -10, 10);
 			if (difficulty > 0)
 			{
-				// Relationship vs player is adjusted by flat 0/5/0/-5/-10
+				// Relationship vs player is adjusted by flat 5/0/-5/-10
 				if (entry.first == player)
 				{
 					entry.second += 10 - 5 * difficulty;
 				}
 				// Positive relationship is improved randomly
-				else if (entry.second >= 0.0f)
+				else if (entry.second > 0.0f)
 				{
 					entry.second += randBoundsInclusive(rng, 0, 3 * difficulty);
 				}
-				// Negative relationship with non-aliens is worsened randomly
+				// Negative or zero relationship with non-aliens is worsened randomly
 				else if (entry.first != aliens)
 				{
 					entry.second -= randBoundsInclusive(rng, 0, 5 * difficulty);
 				}
 			}
-			// Second step: random +- 10
-			entry.second += randBoundsInclusive(rng, -10, 10);
 
 			// Finally stay in bounds
 			entry.second = clamp(entry.second, -100.0f, 100.0f);
@@ -1347,12 +1437,51 @@ void GameState::updateEndOfFiveMinutes()
 	}
 }
 
+void GameState::updateDiplomacyCheck()
+{
+	// The original checks one organisation an hour, in turn: when its attitude to X-COM has
+	// fallen by more than 15 since its last check, it may ask for compensation; then the check
+	// remembers the attitude (doc/relations-bribes-spec.md 2.1)
+	std::vector<StateRef<Organisation>> checked;
+	for (auto &[id, org] : organisations)
+	{
+		if (id != civilian.id)
+		{
+			checked.emplace_back(this, id);
+		}
+	}
+	if (checked.empty())
+	{
+		return;
+	}
+	diplomacyCheckIndex %= checked.size();
+	auto org = checked[diplomacyCheckIndex++];
+	if (org == player)
+	{
+		return;
+	}
+	const float relation = org->getRelationTo(player);
+	const float lastCheck = org->long_term_relations[player];
+	if (org->initiatesDiplomacy && !org->takenOver && lastCheck - relation > 15 && relation < 25 &&
+	    randBoundsInclusive(rng, 0, 100) > (difficulty + 1) * 10)
+	{
+		fw().pushEvent(new GameOrganisationEvent(GameEventType::OrganisationRequestBribe, org));
+	}
+	org->long_term_relations[player] = relation;
+}
+
 void GameState::updateEndOfHour()
 {
+	updateDiplomacyCheck();
 	for (auto &a : this->agents)
 	{
 		a.second->updateHourly(*this);
 	}
+	for (auto &o : this->organisations)
+	{
+		o.second->purchaseVehicles(*this);
+	}
+	updatePoliceReplacement();
 	for (auto &lab : this->research.labs)
 	{
 		Lab::update(TICKS_PER_HOUR, {this, lab.second}, shared_from_this());
@@ -1389,18 +1518,8 @@ void GameState::updateEndOfDay()
 		o.second->updateVehicleAgentPark(*this);
 		o.second->updateHirableAgents(*this);
 		o.second->updateDailyInfiltrationHistory();
-		const float relationshipDelta = o.second->updateRelations(player);
-
 		if (o.second->initiatesDiplomacy)
 		{
-			if (relationshipDelta < -15 && !o.second->takenOver &&
-			    o.second->getRelationTo(player) < 25 &&
-			    randBoundsInclusive(rng, 0, 100) > (difficulty + 1) * 10)
-			{
-				fw().pushEvent(new GameOrganisationEvent(GameEventType::OrganisationRequestBribe,
-				                                         {this, o.first}));
-			}
-
 			o.second->setRaidMissions(*this, current_city);
 		}
 	}
