@@ -868,7 +868,8 @@ void InitialGameStateExtractor::extractAgentTypes(GameState &state) const
 		int crySfxCount = 2;
 		bool crySfxNumbered = true;
 		UString dieSfxName = "";
-		// Assign sound names to aliens
+		// Assign sound names to aliens; the cries and deaths are the original's (doc/music-spec.md
+		// 3)
 		switch (i)
 		{
 			case UNIT_TYPE_MULTIWORM_EGG:
@@ -882,18 +883,21 @@ void InitialGameStateExtractor::extractAgentTypes(GameState &state) const
 				// walkSfxCount = 1;
 				walkSfxCount = 0;
 				crySfxName = "brnsukr";
+				crySfxCount = 3;
 				dieSfxName = "brnsukr2";
 				break;
 			case UNIT_TYPE_MULTIWORM:
 				walkSfxName = "multworm";
 				walkSfxNumbered = false;
-				crySfxName = "mworm";
-				dieSfxName = "gunk";
+				crySfxName = "mworm2";
+				crySfxNumbered = false;
+				dieSfxName = "";
 				break;
 			case UNIT_TYPE_HYPERWORM:
 				walkSfxName = "hypworm";
 				walkSfxCount = 1;
-				crySfxCount = 0;
+				crySfxName = "mworm1";
+				crySfxNumbered = false;
 				dieSfxName = "hypwrm01";
 				break;
 			case UNIT_TYPE_CHRYSALIS:

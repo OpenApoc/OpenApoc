@@ -373,6 +373,9 @@ void InitialGameStateExtractor::extractAgentEquipment(GameState &state) const
 		    fw().data->loadSample("RAWSOUND:xcom3/rawsound/tactical/explosns/gasexpls.raw:22050"));
 		state.damage_types["DAMAGETYPE_STUN_GAS"]->explosionSounds.push_back(
 		    fw().data->loadSample("RAWSOUND:xcom3/rawsound/tactical/explosns/gasexpls.raw:22050"));
+		// The Stun Grapple's own explosion (doc/music-spec.md 3)
+		state.damage_types["DAMAGETYPE_STUN"]->explosionSounds.push_back(
+		    fw().data->loadSample("RAWSOUND:xcom3/rawsound/tactical/explosns/stungrnd.raw:22050"));
 	}
 
 	for (unsigned i = 0; i < data_t.damage_modifiers->count(); i++)
