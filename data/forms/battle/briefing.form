@@ -10,21 +10,27 @@
         <position x="2" y="2"/>
         <size width="640" height="480"/>
       </graphic>
-      <label text="MISSION BRIEFING">
-        <position x="20" y="0"/>
-        <size width="600" height="40"/>
-        <alignment horizontal="centre" vertical="centre"/>
+      <label id="TITLE" text="">
+        <position x="2" y="8"/>
+        <size width="640" height="28"/>
+        <alignment horizontal="centre" vertical="top"/>
         <font>bigfont</font>
       </label>
       <label id="TEXT_DATE" text="">
         <position x="343" y="61"/>
-        <size width="280" height="360"/>
+        <size width="250" height="14"/>
+        <alignment horizontal="left" vertical="top"/>
+        <font>smalfont</font>
+      </label>
+      <label id="TEXT_BASE" text="">
+        <position x="343" y="85"/>
+        <size width="250" height="28"/>
         <alignment horizontal="left" vertical="top"/>
         <font>smalfont</font>
       </label>
       <label id="TEXT_BRIEFING" text="">
         <position x="343" y="85"/>
-        <size width="280" height="360"/>
+        <size width="250" height="340"/>
         <alignment horizontal="left" vertical="top"/>
         <font>smalfont</font>
       </label>

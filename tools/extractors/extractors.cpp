@@ -330,6 +330,15 @@ void InitialGameStateExtractor::extractCommon(GameState &state) const
 	this->extractBuildingFunctions(state);
 	this->extractEconomy(state);
 
+	for (int i = 0; i < (int)this->tacp.briefing_texts->count(); i++)
+	{
+		state.briefingTexts.push_back(this->tacp.briefing_texts->get(i));
+	}
+	for (int i = 0; i < (int)this->tacp.briefing_titles->count(); i++)
+	{
+		state.briefingTitles.push_back(this->tacp.briefing_titles->get(i));
+	}
+
 	// The alien map doesn't change
 	UString alienMapId = City::getPrefix() + "ALIEN";
 	state.cities[alienMapId] = std::make_shared<City>();
