@@ -278,6 +278,7 @@ void ResearchScreen::eventOccurred(Event *e)
 		{
 			if (e->forms().RaisedBy->Name == "BUTTON_OK")
 			{
+				Lab::startProjects(*state);
 				fw().stageQueueCommand({StageCmd::Command::POP});
 				return;
 			}

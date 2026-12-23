@@ -3470,9 +3470,12 @@ void Battle::exitBattle(GameState &state)
 		{
 			state.eventFromBattle = GameEventType::MissionCompletedVehicle;
 			auto vehicle = state.current_battle->mission_location_vehicle;
-			for (auto &u : vehicle->type->researchUnlock)
+			if (state.current_battle->playerWon)
 			{
-				u->forceComplete();
+				for (auto &u : vehicle->type->researchUnlock)
+				{
+					u->forceComplete();
+				}
 			}
 			vehicle->die(state, true);
 			break;

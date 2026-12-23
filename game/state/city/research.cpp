@@ -61,6 +61,24 @@ bool ResearchDependency::satisfied() const
 	}
 }
 
+namespace
+{
+StateRef<Base> findLabBase(GameState &state, StateRef<Lab> lab)
+{
+	for (auto &base : state.player_bases)
+	{
+		for (auto &facility : base.second->facilities)
+		{
+			if (facility->lab == lab)
+			{
+				return {&state, base.first};
+			}
+		}
+	}
+	return {};
+}
+} // namespace
+
 bool ItemDependency::satisfied(StateRef<Base> base) const
 {
 	for (auto &e : agentItemsRequired)
@@ -88,37 +106,62 @@ bool ItemDependency::satisfied(StateRef<Base> base) const
 			return false;
 		}
 	}
+	if (!vehicleItemsAnyOf.empty())
+	{
+		bool found = false;
+		for (auto &e : vehicleItemsAnyOf)
+		{
+			if (base->inventoryVehicleEquipment[e.id] > 0)
+			{
+				found = true;
+				break;
+			}
+		}
+		if (!found)
+		{
+			return false;
+		}
+	}
 	return true;
 }
 
 void ItemDependency::consume(StateRef<Base> base)
 {
+	// Only what is in store is taken
+	std::map<StateRef<AEquipmentType>, int> remains;
 	for (auto &e : agentItemsConsumed)
 	{
 		int mult = e.first->type == AEquipmentType::Type::Ammo ? e.first->max_ammo : 1;
-		if (e.first->bioStorage)
+		auto &store = e.first->bioStorage ? base->inventoryBioEquipment[e.first.id]
+		                                  : base->inventoryAgentEquipment[e.first.id];
+		int taken = std::min<int>(store, e.second * mult);
+		if (taken <= 0)
 		{
-			base->inventoryBioEquipment[e.first.id] -= e.second * mult;
+			continue;
 		}
-		else
+		store -= taken;
+		int count = taken / mult;
+		if (e.first->bioRemains)
 		{
-			base->inventoryAgentEquipment[e.first.id] -= e.second * mult;
+			remains[e.first->bioRemains] += count;
+		}
+		for (auto &offspring : e.first->bioOffspring)
+		{
+			remains[offspring.first] += offspring.second * count;
 		}
 	}
 	for (auto &e : vehicleItemsConsumed)
 	{
-		base->inventoryVehicleEquipment[e.first.id] -= e.second;
+		auto &store = base->inventoryVehicleEquipment[e.first.id];
+		store -= std::min<int>(store, e.second);
 	}
-}
-
-void ItemDependency::produceRemains(StateRef<Base> base)
-{
-	std::map<StateRef<AEquipmentType>, int> remains;
-	for (auto &e : agentItemsConsumed)
+	for (auto &e : vehicleItemsAnyOf)
 	{
-		if (e.first->bioRemains)
+		auto &store = base->inventoryVehicleEquipment[e.id];
+		if (store > 0)
 		{
-			remains[e.first->bioRemains] = remains[e.first->bioRemains] + e.second;
+			store--;
+			break;
 		}
 	}
 	for (auto &e : remains)
@@ -291,27 +334,6 @@ void Lab::setResearch(StateRef<Lab> lab, StateRef<ResearchTopic> topic, sp<GameS
 			case ResearchTopic::Type::BioChem:
 			case ResearchTopic::Type::Physics:
 				topic->current_lab = lab;
-				if (!topic->started)
-				{
-					StateRef<Base> thisBase;
-					for (auto &base : state->player_bases)
-					{
-						for (auto &facility : base.second->facilities)
-						{
-							if (facility->lab == lab)
-							{
-								thisBase = {state.get(), base.first};
-								break;
-							}
-						}
-						if (thisBase)
-						{
-							break;
-						}
-					}
-					topic->dependencies.items.consume(thisBase);
-					topic->started = true;
-				}
 				break;
 			case ResearchTopic::Type::Engineering:
 				LogAssert(state->player->balance >= topic->cost);
@@ -320,6 +342,33 @@ void Lab::setResearch(StateRef<Lab> lab, StateRef<ResearchTopic> topic, sp<GameS
 				break;
 			default:
 				break;
+		}
+	}
+}
+
+void Lab::startProjects(GameState &state)
+{
+	for (auto &l : state.research.labs)
+	{
+		StateRef<Lab> lab = {&state, l.first};
+		auto &topic = lab->current_project;
+		if (!topic || topic->type == ResearchTopic::Type::Engineering || topic->started ||
+		    lab->assigned_agents.empty())
+		{
+			continue;
+		}
+		auto base = findLabBase(state, lab);
+		if (!base)
+		{
+			LogError("No base for lab {0}", lab.id);
+			continue;
+		}
+		topic->dependencies.items.consume(base);
+		topic->started = true;
+		// The original marks a started topic with its first man-hour
+		if (topic->man_hours_progress == 0)
+		{
+			topic->man_hours_progress = 1;
 		}
 	}
 }
@@ -348,8 +397,9 @@ int Lab::getTotalSkill() const
 	int totalLabSkill = 0;
 	for (auto &agent : this->assigned_agents)
 	{
-		// Disregard agents not at base
-		if (agent->currentBuilding != agent->homeBuilding)
+		// Disregard agents not at base, and wounded agents until they have healed
+		if (agent->currentBuilding != agent->homeBuilding ||
+		    agent->modified_stats.health < agent->current_stats.health)
 		{
 			continue;
 		}
@@ -419,25 +469,6 @@ void Lab::update(unsigned int ticks, StateRef<Lab> lab, sp<GameState> state)
 				lab->current_project->man_hours_progress += progress_hours;
 				if (lab->current_project->isComplete())
 				{
-					// Produce a research remains item
-					StateRef<Base> thisBase;
-					for (auto &base : state->player_bases)
-					{
-						for (auto &facility : base.second->facilities)
-						{
-							if (facility->lab == lab)
-							{
-								thisBase = {state.get(), base.first};
-								break;
-							}
-						}
-						if (thisBase)
-						{
-							break;
-						}
-					}
-					lab->current_project->dependencies.items.produceRemains(thisBase);
-
 					auto event = new GameResearchEvent(GameEventType::ResearchCompleted,
 					                                   lab->current_project, lab);
 					fw().pushEvent(event);

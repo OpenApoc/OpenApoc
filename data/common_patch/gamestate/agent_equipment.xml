@@ -557,4 +557,11 @@
 	<bioRemains>AEQUIPMENTTYPE_OVERSPAWN_DEAD</bioRemains>
 	</value>
   </entry>
+  <entry>
+	<!-- A Multiworm used up in research also leaves four live Hyperworms -->
+	<key>AEQUIPMENTTYPE_MULTIWORM_ALIVE</key>
+	<value>
+	<bioOffspring><entry><key>AEQUIPMENTTYPE_HYPERWORM_ALIVE</key><value>4</value></entry></bioOffspring>
+	</value>
+  </entry>
 </agent_equipment>
