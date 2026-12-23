@@ -16,6 +16,8 @@
 
 namespace OpenApoc
 {
+
+class BattleAIOriginal;
 #define TILE_X_BATTLE (48)
 #define TILE_Y_BATTLE (24)
 #define TILE_Z_BATTLE (40)
@@ -161,6 +163,8 @@ class Battle : public std::enable_shared_from_this<Battle>
 	std::map<StateRef<Organisation>, int> leadershipBonus;
 
 	AIBlockTactical aiBlock;
+	// The original's battle AI; not saved (starts afresh after loading a battle)
+	sp<BattleAIOriginal> originalAI;
 
 	// Current player in control of the interface (will only change if we're going multiplayer)
 	StateRef<Organisation> currentPlayer;

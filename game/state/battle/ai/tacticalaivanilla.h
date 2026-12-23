@@ -14,8 +14,5 @@ class TacticalAIVanilla : public TacticalAI
 	void beginTurnRoutine(GameState &state, StateRef<Organisation> o) override;
 	std::list<std::pair<std::list<StateRef<BattleUnit>>, AIDecision>>
 	think(GameState &state, StateRef<Organisation> o) override;
-
-	std::tuple<std::list<StateRef<BattleUnit>>, sp<AIMovement>> getPatrolMovement(GameState &state,
-	                                                                              BattleUnit &u);
 };
 } // namespace OpenApoc

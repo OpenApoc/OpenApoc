@@ -740,8 +740,8 @@ void Agent::addEquipment(GameState &state, sp<AEquipment> object, EquipmentSlotT
 	Vec2<int> pos = findFirstSlotByType(slotType, object->type);
 	if (pos.x == -1)
 	{
-		LogError("Trying to add \"{0}\" on agent \"{1}\" failed: no valid slot found", type.id,
-		         this->name);
+		LogError("Trying to add \"{0}\" on agent \"{1}\" failed: no valid slot found",
+		         object->type.id, this->name);
 		return;
 	}
 

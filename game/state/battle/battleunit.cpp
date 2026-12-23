@@ -6,6 +6,7 @@
 #include "framework/framework.h"
 #include "framework/sound.h"
 #include "game/state/battle/ai/aitype.h"
+#include "game/state/battle/ai/battleaioriginal.h"
 #include "game/state/battle/ai/unitaihelper.h"
 #include "game/state/battle/battle.h"
 #include "game/state/battle/battleitem.h"
@@ -1367,6 +1368,19 @@ int BattleUnit::getMotionScannerCost() const { return initialTU * 10 / 100; }
 
 int BattleUnit::getTeleporterCost() const { return initialTU * 55 / 100; }
 
+int BattleUnit::getTeleporterCharge(Vec3<int> target) const
+{
+	// The pre-release beta's distance, in half tiles: the larger of the horizontal distance
+	// (longer axis + half the shorter) and the vertical one, plus half the smaller; a jump uses
+	// half of it (doc/battle-ai-beta-comparison.md)
+	const Vec3<int> from = (Vec3<int>)position;
+	const int dx = std::abs(target.x - from.x), dy = std::abs(target.y - from.y);
+	const int horizontal = 2 * std::max(dx, dy) + std::min(dx, dy);
+	const int vertical = 2 * std::abs(target.z - from.z);
+	const int larger = std::max(horizontal, vertical), smaller = std::min(horizontal, vertical);
+	return (larger + smaller / 2) / 2;
+}
+
 int BattleUnit::getTurnCost() const { return 1; }
 
 int BattleUnit::getBodyStateChangeCost(BodyState from, BodyState to) const
@@ -1819,6 +1833,12 @@ bool BattleUnit::applyDamage(GameState &state, int power, StateRef<DamageType> d
 	if (damage <= 0)
 	{
 		return false;
+	}
+
+	if (state.current_battle && state.current_battle->originalAI)
+	{
+		state.current_battle->originalAI->unitHit(state, *this, attacker, damageType, bodyPart,
+		                                          damage, power);
 	}
 
 	// Smoke, fire and stun damage does not damage armor
@@ -3179,6 +3199,14 @@ void BattleUnit::updateMovementJumping(GameState &state, unsigned int &moveTicks
 		Vec3<float> targetVector = goalPosition - position;
 		Vec3<float> targetVectorXY = {targetVector.x, targetVector.y, 0.0f};
 		float distance = glm::length(targetVectorXY);
+		// Nothing to jump across: a new order given on landing can leave the goal where the
+		// unit stands, and the jump velocity would be NaN
+		if (distance == 0.0f)
+		{
+			launched = false;
+			getNewGoal(state);
+			return;
+		}
 		float velocityXY;
 		float velocityZ;
 		calculateVelocityForJump(distance, position.z - goalPosition.z, velocityXY, velocityZ,
@@ -4820,6 +4848,10 @@ bool BattleUnit::useSpawner(GameState &state, const AEquipmentType &item)
 
 void BattleUnit::die(GameState &state, StateRef<BattleUnit> attacker, bool violently)
 {
+	if (state.current_battle && state.current_battle->originalAI)
+	{
+		state.current_battle->originalAI->unitDown(state, *this, attacker, true);
+	}
 	auto attackerOrg = attacker ? attacker->agent->owner : nullptr;
 	auto ourOrg = agent->owner;
 	if (attacker && attackerOrg == state.getPlayer() &&
@@ -5009,6 +5041,10 @@ void BattleUnit::die(GameState &state, StateRef<BattleUnit> attacker, bool viole
 
 void BattleUnit::fallUnconscious(GameState &state, StateRef<BattleUnit> attacker)
 {
+	if (state.current_battle && state.current_battle->originalAI)
+	{
+		state.current_battle->originalAI->unitDown(state, *this, attacker, false);
+	}
 	// Adjust relationships
 	if (attacker)
 	{

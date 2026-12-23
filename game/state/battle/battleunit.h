@@ -607,6 +607,8 @@ class BattleUnit : public StateObject<BattleUnit>, public std::enable_shared_fro
 	int getMotionScannerCost() const;
 	// Get cost to use teleporter
 	int getTeleporterCost() const;
+	// Teleporter charge a jump to the target uses: its distance in tiles
+	int getTeleporterCharge(Vec3<int> target) const;
 	// Get cost to turn 1 frame
 	int getTurnCost() const;
 	// Get cost to change body state
