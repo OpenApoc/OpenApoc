@@ -90,6 +90,8 @@ class AEquipmentType : public StateObject<AEquipmentType>
 	bool bioStorage = false;
 	// Item that remains after this is researched
 	StateRef<AEquipmentType> bioRemains;
+	// Live aliens that also come out of this one when research uses it up
+	std::map<StateRef<AEquipmentType>, int> bioOffspring;
 
 	// True = when fired from weapon will throw ammunition to target location instead of firing
 	// properly

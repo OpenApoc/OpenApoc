@@ -1,6 +1,9 @@
+#include "framework/data.h"
 #include "framework/framework.h"
 #include "game/state/gamestate.h"
 #include "game/state/rules/city/baselayout.h"
+#include "library/strings_format.h"
+#include "tools/extractors/common/building.h"
 #include "tools/extractors/common/ufo2p.h"
 #include "tools/extractors/extractors.h"
 
@@ -10,6 +13,26 @@ namespace OpenApoc
 void InitialGameStateExtractor::extractResearch(GameState &state) const
 {
 	auto &data = this->ufo2p;
+
+	// The alien building topics are keyed by the building's position in ALBUILD.BLD (the order
+	// they are opened in, see extractBuildings), and record 88 + function belongs to the building
+	// of that function
+	std::map<unsigned, unsigned> alienBuildingPosition;
+	{
+		auto inFile = fw().data->fs.open("xcom3/ufodata/albuild.bld");
+		if (!inFile)
+		{
+			LogError("Failed to open albuild.bld");
+		}
+		auto bldCount = inFile.size() / sizeof(struct BldFileEntry);
+		for (unsigned i = 0; i < bldCount; i++)
+		{
+			struct BldFileEntry entry;
+			inFile.read((char *)&entry, sizeof(entry));
+			alienBuildingPosition[RESEARCH_ALIEN_BUILDING_START + entry.function_idx] = i;
+		}
+	}
+
 	for (unsigned i = 0; i < data.research_data->count(); i++)
 	{
 		auto rdata = data.research_data->get(i);
@@ -18,6 +41,12 @@ void InitialGameStateExtractor::extractResearch(GameState &state) const
 
 		r->name = data.research_names->get(i);
 		auto id = ResearchTopic::getPrefix() + canon_string(r->name);
+		auto position = alienBuildingPosition.find(i);
+		if (position != alienBuildingPosition.end())
+		{
+			r->name = data.research_names->get(RESEARCH_ALIEN_BUILDING_START);
+			id = format("{0}ALIEN_BUILDING_{1}", ResearchTopic::getPrefix(), position->second);
+		}
 		r->description = data.research_descriptions->get(i);
 		r->ufopaedia_entry = "";
 		r->man_hours = rdata.skillHours;
@@ -46,15 +75,25 @@ void InitialGameStateExtractor::extractResearch(GameState &state) const
 				LogError("Unexpected labSize {0:02x} for research item {1}",
 				         (unsigned)rdata.labSize, id);
 		}
-		// FIXME: this assumed all listed techs are required, which is not true for some topics
-		// (It's possible that an unknown member in ResearchData marks this, or it's done
-		// in-code)
-		// This should be fixed up in the patch.
-
+		// Topics the table marks "never" are only opened by events, which the patch sets up
+		// with hidden unlock topics. The mixed rules (2 and 3) are used by no topic.
 		ResearchDependency dependency;
-		dependency.type = ResearchDependency::Type::All;
+		switch (rdata.topicRule)
+		{
+			case 0:
+			case 4:
+				dependency.type = ResearchDependency::Type::All;
+				break;
+			case 1:
+				dependency.type = ResearchDependency::Type::Any;
+				break;
+			default:
+				LogError("Unexpected topicRule {0} for research item {1}",
+				         (unsigned)rdata.topicRule, id);
+				dependency.type = ResearchDependency::Type::All;
+		}
 
-		for (int pre = 0; pre < 3; pre++)
+		for (int pre = 0; rdata.topicRule != 4 && pre < 3; pre++)
 		{
 
 			if (rdata.prereqTech[pre] != 0xffff)

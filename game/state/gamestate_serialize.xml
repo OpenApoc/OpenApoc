@@ -325,6 +325,7 @@
     <member>vehicleItemsRequired</member>
     <member>agentItemsConsumed</member>
     <member>vehicleItemsConsumed</member>
+    <member>vehicleItemsAnyOf</member>
   </object>
   <object>
     <name>UfopaediaCategory</name>
@@ -1243,6 +1244,7 @@
     <member>two_handed</member>
     <member>bioStorage</member>
     <member>bioRemains</member>
+    <member>bioOffspring</member>
     <member>launcher</member>
     <member>artifact</member>
     <member>body_sprite</member>

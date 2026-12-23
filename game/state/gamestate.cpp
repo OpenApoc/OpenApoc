@@ -1353,9 +1353,13 @@ void GameState::updateEndOfHour()
 	{
 		a.second->updateHourly(*this);
 	}
-	for (auto &lab : this->research.labs)
+	// No research or manufacturing while the alien dimension is the current city
+	if (current_city.id != "CITYMAP_ALIEN")
 	{
-		Lab::update(TICKS_PER_HOUR, {this, lab.second}, shared_from_this());
+		for (auto &lab : this->research.labs)
+		{
+			Lab::update(TICKS_PER_HOUR, {this, lab.second}, shared_from_this());
+		}
 	}
 	for (auto &c : this->cities)
 	{

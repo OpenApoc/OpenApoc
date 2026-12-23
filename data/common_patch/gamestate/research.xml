@@ -177,6 +177,13 @@
         <hidden>true</hidden>
       </value>
     </entry>
+	<entry>
+      <key>RESEARCH_UNLOCK_OVERSPAWN_AUTOPSY</key>
+      <value>
+		<man_hours>1</man_hours>
+        <hidden>true</hidden>
+      </value>
+    </entry>
     <!-- Research Unlocks End -->
 	<!-- Research Topics Begin -->
     <!-- Quantum Physics Topics Begin -->
@@ -264,19 +271,6 @@
         <order>30110</order>
 		<picture>PCK:xcom3/ufodata/base.pck:xcom3/ufodata/base.tab:40:xcom3/ufodata/base.pcx</picture>
         <ufopaedia_entry>PAEDIAENTRY_ADVANCED_QUANTUM_PHYSICS_LAB</ufopaedia_entry>
-        <dependencies>
-          <research>
-            <entry>
-              <type>Any</type>
-              <topics>
-                <entry>RESEARCH_ALIEN_CONTROL_SYSTEM</entry>
-                <entry>RESEARCH_ALIEN_ENERGY_SOURCE</entry>
-                <entry>RESEARCH_ALIEN_PROPULSION_SYSTEM</entry>
-              </topics>
-            </entry>
-          </research>
-          <items/>
-        </dependencies>
       </value>
     </entry>
     <entry>
@@ -299,6 +293,9 @@
 		<agentItemsRequired>
 		<entry><key>AEQUIPMENTTYPE_DISRUPTOR_GUN</key><value>1</value></entry>
 		</agentItemsRequired>
+		<agentItemsConsumed>
+		<entry><key>AEQUIPMENTTYPE_DISRUPTOR_GUN</key><value>1</value></entry>
+		</agentItemsConsumed>
 		</items>
 		</dependencies>
       </value>
@@ -313,6 +310,9 @@
 		<agentItemsRequired>
 		<entry><key>AEQUIPMENTTYPE_DEVASTATOR_CANNON</key><value>1</value></entry>
 		</agentItemsRequired>
+		<agentItemsConsumed>
+		<entry><key>AEQUIPMENTTYPE_DEVASTATOR_CANNON</key><value>1</value></entry>
+		</agentItemsConsumed>
 		</items>
 		</dependencies>
       </value>
@@ -327,6 +327,9 @@
 		<agentItemsRequired>
 		<entry><key>AEQUIPMENTTYPE_BOOMEROID</key><value>1</value></entry>
 		</agentItemsRequired>
+		<agentItemsConsumed>
+		<entry><key>AEQUIPMENTTYPE_BOOMEROID</key><value>1</value></entry>
+		</agentItemsConsumed>
 		</items>
 		</dependencies>
       </value>
@@ -341,6 +344,9 @@
 		<agentItemsRequired>
 		<entry><key>AEQUIPMENTTYPE_DIMENSION_MISSILE_LAUNCHER</key><value>1</value></entry>
 		</agentItemsRequired>
+		<agentItemsConsumed>
+		<entry><key>AEQUIPMENTTYPE_DIMENSION_MISSILE_LAUNCHER</key><value>1</value></entry>
+		</agentItemsConsumed>
 		</items>
 		</dependencies>
       </value>
@@ -355,6 +361,9 @@
 		<agentItemsRequired>
 		<entry><key>AEQUIPMENTTYPE_DIMENSION_MISSILE</key><value>1</value></entry>
 		</agentItemsRequired>
+		<agentItemsConsumed>
+		<entry><key>AEQUIPMENTTYPE_DIMENSION_MISSILE</key><value>1</value></entry>
+		</agentItemsConsumed>
 		</items>
 		</dependencies>
       </value>
@@ -369,6 +378,9 @@
 		<agentItemsRequired>
 		<entry><key>AEQUIPMENTTYPE_VORTEX_MINE</key><value>1</value></entry>
 		</agentItemsRequired>
+		<agentItemsConsumed>
+		<entry><key>AEQUIPMENTTYPE_VORTEX_MINE</key><value>1</value></entry>
+		</agentItemsConsumed>
 		</items>
 		</dependencies>
       </value>
@@ -383,6 +395,9 @@
 		<agentItemsRequired>
 		<entry><key>AEQUIPMENTTYPE_PERSONAL_DISRUPTOR_SHIELD</key><value>1</value></entry>
 		</agentItemsRequired>
+		<agentItemsConsumed>
+		<entry><key>AEQUIPMENTTYPE_PERSONAL_DISRUPTOR_SHIELD</key><value>1</value></entry>
+		</agentItemsConsumed>
 		</items>
 		</dependencies>
       </value>
@@ -397,6 +412,9 @@
 		<agentItemsRequired>
 		<entry><key>AEQUIPMENTTYPE_PERSONAL_TELEPORTER</key><value>1</value></entry>
 		</agentItemsRequired>
+		<agentItemsConsumed>
+		<entry><key>AEQUIPMENTTYPE_PERSONAL_TELEPORTER</key><value>1</value></entry>
+		</agentItemsConsumed>
 		</items>
 		</dependencies>
       </value>
@@ -411,6 +429,9 @@
 		<agentItemsRequired>
 		<entry><key>AEQUIPMENTTYPE_PERSONAL_CLOAKING_FIELD</key><value>1</value></entry>
 		</agentItemsRequired>
+		<agentItemsConsumed>
+		<entry><key>AEQUIPMENTTYPE_PERSONAL_CLOAKING_FIELD</key><value>1</value></entry>
+		</agentItemsConsumed>
 		</items>
 		</dependencies>
       </value>
@@ -433,9 +454,11 @@
         <ufopaedia_entry>PAEDIAENTRY_LIGHT_DISRUPTOR_BEAM</ufopaedia_entry>
 		<dependencies>
 		<items>
-		<vehicleItemsRequired>
-		<entry><key>VEQUIPMENTTYPE_LIGHT_DISRUPTOR_BEAM</key><value>1</value></entry>
-		</vehicleItemsRequired>
+		<vehicleItemsAnyOf>
+		<entry>VEQUIPMENTTYPE_LIGHT_DISRUPTOR_BEAM</entry>
+		<entry>VEQUIPMENTTYPE_MEDIUM_DISRUPTOR_BEAM</entry>
+		<entry>VEQUIPMENTTYPE_HEAVY_DISRUPTOR_BEAM</entry>
+		</vehicleItemsAnyOf>
 		</items>
 		</dependencies>
       </value>
@@ -447,9 +470,10 @@
         <ufopaedia_entry>PAEDIAENTRY_MEDIUM_DISRUPTOR_BEAM</ufopaedia_entry>
 		<dependencies>
 		<items>
-		<vehicleItemsRequired>
-		<entry><key>VEQUIPMENTTYPE_MEDIUM_DISRUPTOR_BEAM</key><value>1</value></entry>
-		</vehicleItemsRequired>
+		<vehicleItemsAnyOf>
+		<entry>VEQUIPMENTTYPE_MEDIUM_DISRUPTOR_BEAM</entry>
+		<entry>VEQUIPMENTTYPE_HEAVY_DISRUPTOR_BEAM</entry>
+		</vehicleItemsAnyOf>
 		</items>
 		</dependencies>
       </value>
@@ -464,6 +488,9 @@
 		<vehicleItemsRequired>
 		<entry><key>VEQUIPMENTTYPE_HEAVY_DISRUPTOR_BEAM</key><value>1</value></entry>
 		</vehicleItemsRequired>
+		<vehicleItemsConsumed>
+		<entry><key>VEQUIPMENTTYPE_HEAVY_DISRUPTOR_BEAM</key><value>1</value></entry>
+		</vehicleItemsConsumed>
 		</items>
 		</dependencies>
       </value>
@@ -478,6 +505,9 @@
 		<vehicleItemsRequired>
 		<entry><key>VEQUIPMENTTYPE_DISRUPTOR_BOMB_LAUNCHER</key><value>1</value></entry>
 		</vehicleItemsRequired>
+		<vehicleItemsConsumed>
+		<entry><key>VEQUIPMENTTYPE_DISRUPTOR_BOMB_LAUNCHER</key><value>1</value></entry>
+		</vehicleItemsConsumed>
 		</items>
 		</dependencies>
       </value>
@@ -492,6 +522,9 @@
 		<vehicleItemsRequired>
 		<entry><key>VEQUIPMENTTYPE_STASIS_BOMB_LAUNCHER</key><value>1</value></entry>
 		</vehicleItemsRequired>
+		<vehicleItemsConsumed>
+		<entry><key>VEQUIPMENTTYPE_STASIS_BOMB_LAUNCHER</key><value>1</value></entry>
+		</vehicleItemsConsumed>
 		</items>
 		</dependencies>
       </value>
@@ -506,6 +539,9 @@
 		<vehicleItemsRequired>
 		<entry><key>VEQUIPMENTTYPE_DISRUPTOR_MULTI-BOMB_LAUNCHER</key><value>1</value></entry>
 		</vehicleItemsRequired>
+		<vehicleItemsConsumed>
+		<entry><key>VEQUIPMENTTYPE_DISRUPTOR_MULTI-BOMB_LAUNCHER</key><value>1</value></entry>
+		</vehicleItemsConsumed>
 		</items>
 		</dependencies>
       </value>
@@ -538,6 +574,9 @@
 		<vehicleItemsRequired>
 		<entry><key>VEQUIPMENTTYPE_SMALL_DISRUPTION_SHIELD</key><value>1</value></entry>
 		</vehicleItemsRequired>
+		<vehicleItemsConsumed>
+		<entry><key>VEQUIPMENTTYPE_SMALL_DISRUPTION_SHIELD</key><value>1</value></entry>
+		</vehicleItemsConsumed>
 		</items>
 		</dependencies>
       </value>
@@ -552,6 +591,9 @@
 		<vehicleItemsRequired>
 		<entry><key>VEQUIPMENTTYPE_LARGE_DISRUPTION_SHIELD</key><value>1</value></entry>
 		</vehicleItemsRequired>
+		<vehicleItemsConsumed>
+		<entry><key>VEQUIPMENTTYPE_LARGE_DISRUPTION_SHIELD</key><value>1</value></entry>
+		</vehicleItemsConsumed>
 		</items>
 		</dependencies>
       </value>
@@ -566,6 +608,9 @@
 		<vehicleItemsRequired>
 		<entry><key>VEQUIPMENTTYPE_CLOAKING_FIELD</key><value>1</value></entry>
 		</vehicleItemsRequired>
+		<vehicleItemsConsumed>
+		<entry><key>VEQUIPMENTTYPE_CLOAKING_FIELD</key><value>1</value></entry>
+		</vehicleItemsConsumed>
 		</items>
 		</dependencies>
       </value>
@@ -580,17 +625,28 @@
 		<vehicleItemsRequired>
 		<entry><key>VEQUIPMENTTYPE_TELEPORTER</key><value>1</value></entry>
 		</vehicleItemsRequired>
+		<vehicleItemsConsumed>
+		<entry><key>VEQUIPMENTTYPE_TELEPORTER</key><value>1</value></entry>
+		</vehicleItemsConsumed>
 		</items>
 		</dependencies>
       </value>
     </entry>
     <entry>
-      <!-- Assuming this goes into equipment slot -->
       <key>RESEARCH_DIMENSION_SHIFTER</key>
       <value>
         <order>70150</order>
-        <ufopaedia_entry/>
-        <hidden>true</hidden>
+        <ufopaedia_entry>PAEDIAENTRY_DIMENSION_SHIFTER</ufopaedia_entry>
+		<dependencies>
+		<items>
+		<vehicleItemsRequired>
+		<entry><key>VEQUIPMENTTYPE_DIMENSION_SHIFTER</key><value>1</value></entry>
+		</vehicleItemsRequired>
+		<vehicleItemsConsumed>
+		<entry><key>VEQUIPMENTTYPE_DIMENSION_SHIFTER</key><value>1</value></entry>
+		</vehicleItemsConsumed>
+		</items>
+		</dependencies>
       </value>
     </entry>
     <!-- Quantum Physics Vehicle Equipment Topics End -->
@@ -1169,16 +1225,7 @@
       <value>
         <order>10370</order>
         <ufopaedia_entry>PAEDIAENTRY_OVERSPAWN_AUTOPSY</ufopaedia_entry>
-		<dependencies>
-		<items>
-		<agentItemsRequired>
-		<entry><key>AEQUIPMENTTYPE_OVERSPAWN_DEAD</key><value>1</value></entry>
-		</agentItemsRequired>
-		<agentItemsConsumed>
-		<entry><key>AEQUIPMENTTYPE_OVERSPAWN_DEAD</key><value>1</value></entry>
-		</agentItemsConsumed>
-		</items>
-		</dependencies>
+		<dependencies><research><entry><type>All</type><topics><entry>RESEARCH_UNLOCK_OVERSPAWN_AUTOPSY</entry></topics></entry></research></dependencies>
       </value>
     </entry>
     <entry>
@@ -1217,6 +1264,7 @@
             <entry>
               <type>All</type>
               <topics>
+                <entry>RESEARCH_THE_ALIEN_GENETIC_STRUCTURE</entry>
                 <entry>RESEARCH_MULTIWORM_AUTOPSY</entry>
                 <entry>RESEARCH_MULTIWORM</entry>
                 <entry>RESEARCH_HYPERWORM_AUTOPSY</entry>
@@ -1314,6 +1362,7 @@
             <entry>
               <type>Any</type>
               <topics>
+                <entry>RESEARCH_BRAINSUCKER_PODS</entry>
                 <entry>RESEARCH_BRAINSUCKER_AUTOPSY</entry>
                 <entry>RESEARCH_BRAINSUCKER</entry>
                 <entry>RESEARCH_MULTIWORM_EGG_AUTOPSY</entry>
@@ -1368,6 +1417,9 @@
 		<agentItemsRequired>
 		<entry><key>AEQUIPMENTTYPE_BRAINSUCKER_LAUNCHER</key><value>1</value></entry>
 		</agentItemsRequired>
+		<agentItemsConsumed>
+		<entry><key>AEQUIPMENTTYPE_BRAINSUCKER_LAUNCHER</key><value>1</value></entry>
+		</agentItemsConsumed>
 		</items>
 		</dependencies>
       </value>
@@ -1382,6 +1434,9 @@
 		<agentItemsRequired>
 		<entry><key>AEQUIPMENTTYPE_ENTROPY_LAUNCHER</key><value>1</value></entry>
 		</agentItemsRequired>
+		<agentItemsConsumed>
+		<entry><key>AEQUIPMENTTYPE_ENTROPY_LAUNCHER</key><value>1</value></entry>
+		</agentItemsConsumed>
 		</items>
 		</dependencies>
       </value>
@@ -1396,6 +1451,9 @@
 		<agentItemsRequired>
 		<entry><key>AEQUIPMENTTYPE_ENTROPY_POD</key><value>1</value></entry>
 		</agentItemsRequired>
+		<agentItemsConsumed>
+		<entry><key>AEQUIPMENTTYPE_ENTROPY_POD</key><value>1</value></entry>
+		</agentItemsConsumed>
 		</items>
 		</dependencies>
       </value>
@@ -1412,31 +1470,11 @@
     </entry>
     <!-- Bio-Chemistry Vehicle Equipment Topics End -->
     <!-- Bio-Chemistry Alien Building Topics Begin -->
-    <entry op="delete">
-      <key>RESEARCH_ALIEN_BUILDING</key>
-    </entry>
     <entry>
       <key>RESEARCH_ALIEN_BUILDING_0</key>
       <value>
-        <name>Alien building</name>
         <order>70100</order>
-        <description>This research could reveal a weakness in the Alien defenses.</description>
-        <man_hours>38000</man_hours>
-        <dependencies>
-          <research>
-            <entry>
-              <type>All</type>
-            </entry>
-            <entry>
-              <type>All</type>
-              <topics>
-                <entry>RESEARCH_THE_ALIEN_DIMENSION</entry>
-              </topics>
-            </entry>
-          </research>
-        </dependencies>
         <ufopaedia_entry>PAEDIAENTRY_SLEEPING_CHAMBER</ufopaedia_entry>
-        <score>380</score>
       </value>
     </entry>
     <entry>
@@ -2371,6 +2409,7 @@
               <type>All</type>
               <topics>
                 <entry>RESEARCH_DIMENSION_MISSILE_LAUNCHER</entry>
+                <entry>RESEARCH_DIMENSION_MISSILE</entry>
               </topics>
             </entry>
           </research>
@@ -2398,6 +2437,7 @@
               <type>All</type>
               <topics>
                 <entry>RESEARCH_DIMENSION_MISSILE_LAUNCHER</entry>
+                <entry>RESEARCH_DIMENSION_MISSILE</entry>
               </topics>
             </entry>
           </research>

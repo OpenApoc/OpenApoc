@@ -28,10 +28,13 @@ class ItemDependency
 	std::map<StateRef<VEquipmentType>, int> vehicleItemsRequired;
 	std::map<StateRef<AEquipmentType>, int> agentItemsConsumed;
 	std::map<StateRef<VEquipmentType>, int> vehicleItemsConsumed;
+	// If not empty, one of these is needed as well, and the first one listed that is in store is
+	// used up (the original's "any" item rule)
+	std::list<StateRef<VEquipmentType>> vehicleItemsAnyOf;
 
 	bool satisfied(StateRef<Base> base) const;
+	// Uses up the items in store; a live alien used up leaves its remains
 	void consume(StateRef<Base> base);
-	void produceRemains(StateRef<Base> base);
 };
 
 class ProjectDependencies
@@ -124,6 +127,9 @@ class Lab : public StateObject<Lab>
 	static void setQuantity(StateRef<Lab> lab, unsigned quantity);
 
 	static void update(unsigned int ticks, StateRef<Lab> lab, sp<GameState> state);
+	// Uses up the items of every research topic a scientist is assigned to and that has not
+	// started yet; the research screen calls this when it closes
+	static void startProjects(GameState &state);
 
 	int getTotalSkill() const;
 	unsigned getQuantity() const;

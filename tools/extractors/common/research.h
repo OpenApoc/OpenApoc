@@ -4,15 +4,13 @@
 
 struct ResearchData
 {
-	uint8_t labSize; // 0 = small, 1 = large
-	uint8_t unknown1;
-	uint8_t unknown2;
-	uint8_t
-	    prereqType; // 0 = craft equipment, 1 = agent equipment, 3 = alien life form, 0xff = nune
-	uint16_t unknown3;
-	uint16_t prereq;
-	uint16_t leadsTo1;
-	uint16_t leadsTo2;
+	uint8_t labSize;     // 0 = small, 1 = large
+	uint8_t itemRule;    // how the item slots combine, same values as topicRule
+	uint8_t topicRule;   // how the topic slots combine:
+	                     // 0 = all, 1 = any, 2 = (1 and 2) or 3, 3 = (1 or 2) and 3, 4 = never
+	uint8_t itemType[3]; // 0 = craft equipment, 1 = agent equipment, 3 = alien life form,
+	                     // 0xff = none
+	uint16_t item[3];
 	uint16_t prereqTech[3]; // IDX into research list, 0xffff for none
 	uint16_t score;
 	uint32_t skillHours;
@@ -22,6 +20,9 @@ struct ResearchData
 };
 
 static_assert(sizeof(struct ResearchData) == 28, "Invalid research_data size");
+
+// Records 88-97 are the alien building topics, one per building function (88 + function)
+#define RESEARCH_ALIEN_BUILDING_START 88
 
 #define RESEARCH_DATA_OFFSET_START 0x13EE80
 #define RESEARCH_DATA_OFFSET_END 0x13F954

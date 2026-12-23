@@ -146,11 +146,17 @@ void InitialGameStateExtractor::extractVehicles(GameState &state) const
 
 		if (i < 10)
 		{
-			vehicle->researchUnlock.emplace_back(&state,
-			                                     "RESEARCH_UNLOCK_ALIEN_CRAFT_CONTROL_SYSTEMS");
-			vehicle->researchUnlock.emplace_back(&state,
-			                                     "RESEARCH_UNLOCK_ALIEN_CRAFT_ENERGY_SOURCE");
-			vehicle->researchUnlock.emplace_back(&state, "RESEARCH_UNLOCK_ALIEN_CRAFT_PROPULSION");
+			// The Probe and the Scout are recovered without a battle, and their wreck gives only
+			// the UFO type topic: the alien craft topics need a UFO battle won
+			if (i > 1)
+			{
+				vehicle->researchUnlock.emplace_back(&state,
+				                                     "RESEARCH_UNLOCK_ALIEN_CRAFT_CONTROL_SYSTEMS");
+				vehicle->researchUnlock.emplace_back(&state,
+				                                     "RESEARCH_UNLOCK_ALIEN_CRAFT_ENERGY_SOURCE");
+				vehicle->researchUnlock.emplace_back(&state,
+				                                     "RESEARCH_UNLOCK_ALIEN_CRAFT_PROPULSION");
+			}
 			vehicle->researchUnlock.emplace_back(&state,
 			                                     format("RESEARCH_UNLOCK_UFO_TYPE_{0}", i + 1));
 		}
