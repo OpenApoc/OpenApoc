@@ -62,7 +62,9 @@ void NotificationScreen::pause() {}
 
 void NotificationScreen::resume()
 {
-	if (!config().getBool(GameEvent::optionsMap.at(eventType)))
+	// Some notifications (the alien takeover) have no option: they are always shown
+	const auto option = GameEvent::optionsMap.find(eventType);
+	if (option != GameEvent::optionsMap.end() && !config().getBool(option->second))
 	{
 		fw().stageQueueCommand({StageCmd::Command::POP});
 		menuform->findControlTyped<CheckBox>("CHECKBOX_ALWAYS_PAUSE")->setChecked(false);
