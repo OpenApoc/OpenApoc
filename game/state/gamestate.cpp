@@ -529,6 +529,97 @@ void GameState::fillOrgStartingProperty()
 			    m.pattern.minIntervalRepeat / 2;
 		}
 	}
+
+	// The original's starting fleets, then two rounds of purchases and of police replacement
+	// (doc/organisation-events-vehicles-spec.md 3, 4)
+	const std::map<UString, std::map<UString, int>> startingFleets = {
+	    {"ORG_MEGAPOL", {{"VEHICLETYPE_POLICE_HOVERCAR", 5}, {"VEHICLETYPE_POLICE_CAR", 5}}},
+	    {"ORG_PSYKE", {{"VEHICLETYPE_STORMDOG", 3}, {"VEHICLETYPE_VALKYRIE_INTERCEPTOR", 1}}},
+	    {"ORG_DIABLO", {{"VEHICLETYPE_STORMDOG", 3}, {"VEHICLETYPE_VALKYRIE_INTERCEPTOR", 1}}},
+	    {"ORG_OSIRON", {{"VEHICLETYPE_STORMDOG", 3}, {"VEHICLETYPE_VALKYRIE_INTERCEPTOR", 1}}}};
+	for (const auto &[orgId, fleet] : startingFleets)
+	{
+		auto org = organisations.find(orgId);
+		if (org == organisations.end())
+		{
+			continue;
+		}
+		for (const auto &[typeId, count] : fleet)
+		{
+			for (int i = 0; i < count; i++)
+			{
+				org->second->addVehicle(*this, {this, typeId});
+			}
+		}
+	}
+	for (int i = 0; i < 2; i++)
+	{
+		for (auto &o : this->organisations)
+		{
+			o.second->purchaseVehicles(*this);
+		}
+	}
+	policeHovercarsPending += 3;
+	policeCarsPending += 3;
+	updatePoliceReplacement();
+}
+
+void GameState::updatePoliceReplacement()
+{
+	// The original relaunches Megapol's police lost from the city, one per pending loss, from its
+	// stock, unless more than 10 Megapol vehicles of the kind are already out; then the pending
+	// count is cleared (doc/organisation-events-vehicles-spec.md 4)
+	auto megapol = organisations.find("ORG_MEGAPOL");
+	if (megapol == organisations.end())
+	{
+		return;
+	}
+	StateRef<Organisation> megapolRef = {this, megapol->first};
+	StateRef<City> humanCity = {this, "CITYMAP_HUMAN"};
+	auto replace = [&](int &pending, const UString &typeId, bool flying)
+	{
+		int launched = 0;
+		for (int i = 0; i < pending; i++)
+		{
+			int out = 0;
+			sp<Vehicle> parked;
+			for (auto &[id, v] : vehicles)
+			{
+				if (v->owner != megapolRef || v->city != humanCity || v->crashed)
+				{
+					continue;
+				}
+				const bool isFlying = v->type->type != VehicleType::Type::Road &&
+				                      v->type->type != VehicleType::Type::ATV;
+				if (!v->currentBuilding && isFlying == flying)
+				{
+					out++;
+				}
+				else if (v->currentBuilding && v->type.id == typeId && !parked)
+				{
+					parked = v;
+				}
+			}
+			if (out > 10)
+			{
+				pending = 0;
+				return;
+			}
+			if (!parked)
+			{
+				break;
+			}
+			auto target = megapol->second->pickRandomBuilding(*this, humanCity);
+			if (target)
+			{
+				parked->setMission(*this, VehicleMission::gotoBuilding(*this, *parked, target));
+			}
+			launched++;
+		}
+		pending -= launched;
+	};
+	replace(policeHovercarsPending, "VEHICLETYPE_POLICE_HOVERCAR", true);
+	replace(policeCarsPending, "VEHICLETYPE_POLICE_CAR", false);
 }
 
 void GameState::startGame()
@@ -1386,6 +1477,11 @@ void GameState::updateEndOfHour()
 	{
 		a.second->updateHourly(*this);
 	}
+	for (auto &o : this->organisations)
+	{
+		o.second->purchaseVehicles(*this);
+	}
+	updatePoliceReplacement();
 	for (auto &lab : this->research.labs)
 	{
 		Lab::update(TICKS_PER_HOUR, {this, lab.second}, shared_from_this());

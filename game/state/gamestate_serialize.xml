@@ -75,6 +75,8 @@
     <member>firstDetection</member>
     <member>nextInvasion</member>
     <member>diplomacyCheckIndex</member>
+    <member>policeHovercarsPending</member>
+    <member>policeCarsPending</member>
   </object>
   <object external="true">
     <name>BattleMapTileset</name>
@@ -1351,6 +1353,7 @@
     <value>Storm</value>
     <value>UnauthorizedVehicle</value>
     <value>Treaty</value>
+    <value>Incite</value>
   </enum>
   <object>
     <name>OrganisationRaid</name>
@@ -1414,6 +1417,7 @@
     <member>takenOver</member>
     <member>militarized</member>
     <member>initiatesDiplomacy</member>
+    <member>purchaseShare</member>
     <member>providesTransportationServices</member>
     <member>tech_level</member>
     <member>average_guards</member>

@@ -1928,6 +1928,19 @@ void Vehicle::die(GameState &state, bool silent, StateRef<Vehicle> attacker)
 		}
 	}
 
+	// A lost police vehicle is replaced later (doc/organisation-events-vehicles-spec.md 4)
+	if (owner.id == "ORG_MEGAPOL" && city.id == "CITYMAP_HUMAN")
+	{
+		if (type.id == "VEHICLETYPE_POLICE_HOVERCAR")
+		{
+			state.policeHovercarsPending = std::min(5, state.policeHovercarsPending + 1);
+		}
+		else if (type.id == "VEHICLETYPE_POLICE_CAR")
+		{
+			state.policeCarsPending = std::min(5, state.policeCarsPending + 1);
+		}
+	}
+
 	if (!silent && city == state.current_city)
 	{
 		fw().pushEvent(new GameSomethingDiedEvent(

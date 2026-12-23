@@ -141,7 +141,11 @@ class Organisation : public StateObject<Organisation>
 
 	std::map<StateRef<City>, std::list<RaidMission>> raid_missions;
 	std::map<StateRef<City>, std::list<RecurringMission>> recurring_missions;
+	// Unarmed vehicles kept topped up for free (service vehicles, Transtellar's transport)
 	std::map<StateRef<VehicleType>, int> vehiclePark;
+	// Percent of funds spent on armed vehicles every hour (doc/organisation-events-vehicles-spec.md
+	// 3)
+	int purchaseShare = 0;
 	// Hirable agent types, min and max growth per day
 	std::map<StateRef<AgentType>, std::pair<int, int>> hirableAgentTypes;
 
@@ -153,6 +157,10 @@ class Organisation : public StateObject<Organisation>
 	void updateInfiltration(GameState &state);
 	void updateTakeOver(GameState &state, unsigned int ticks);
 	void updateVehicleAgentPark(GameState &state);
+	// The original's hourly purchase of armed vehicles with a share of the funds
+	void purchaseVehicles(GameState &state);
+	// Places a new vehicle of this organisation at a random building it owns
+	sp<Vehicle> addVehicle(GameState &state, StateRef<VehicleType> type);
 	void updateDailyInfiltrationHistory();
 
 	int getGuardCount(GameState &state) const;

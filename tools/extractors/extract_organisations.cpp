@@ -161,102 +161,20 @@ void InitialGameStateExtractor::extractOrganisations(GameState &state) const
 			o->vehiclePark[{&state, "VEHICLETYPE_CIVILIAN_CAR"}] = 3;
 			o->vehiclePark[{&state, "VEHICLETYPE_BLAZER_TURBO_BIKE"}] = 3;
 
-			// Vehicle park
-			switch (vdata.vehiclePark)
+			// The original's "vehicle park" value is the share of funds an organisation spends on
+			// armed vehicles every hour (doc/organisation-events-vehicles-spec.md 3); they are
+			// bought, not parked
+			o->purchaseShare = vdata.vehiclePark;
+			if (i == ORG_TRANSTELLAR)
 			{
-				// No combat vehicle park
-				case 0:
-					break;
-				// Nutrivend, SuperDynamics, GeneralMetro
-				case 2:
-					o->vehiclePark[{&state, "VEHICLETYPE_PHOENIX_HOVERCAR"}] = 2;
-					o->vehiclePark[{&state, "VEHICLETYPE_HOVERBIKE"}] = 1;
-					break;
-				// Transtellar
-				case 3:
-					if (i != ORG_TRANSTELLAR)
-					{
-						LogError("Modded game? Only Transtellar should have vehicle park of 3?");
-					}
-					o->providesTransportationServices = true;
-					o->vehiclePark[{&state, "VEHICLETYPE_AIRTAXI"}] = 10;
-					o->vehiclePark[{&state, "VEHICLETYPE_AIRTRANS"}] = 10;
-					o->vehiclePark[{&state, "VEHICLETYPE_AUTOTAXI"}] = 10;
-					o->vehiclePark[{&state, "VEHICLETYPE_AUTOTRANS"}] = 10;
-					o->vehiclePark[{&state, "VEHICLETYPE_SPACE_LINER"}] = 6;
-					// Combat vehicles
-					o->vehiclePark[{&state, "VEHICLETYPE_PHOENIX_HOVERCAR"}] = 2;
-					o->vehiclePark[{&state, "VEHICLETYPE_HOVERBIKE"}] = 1;
-					o->vehiclePark[{&state, "VEHICLETYPE_VALKYRIE_INTERCEPTOR"}] = 1;
-					break;
-				// Miscellaneous (many orgs have this value)
-				case 4:
-					o->vehiclePark[{&state, "VEHICLETYPE_PHOENIX_HOVERCAR"}] = 2;
-					o->vehiclePark[{&state, "VEHICLETYPE_HOVERBIKE"}] = 1;
-					o->vehiclePark[{&state, "VEHICLETYPE_VALKYRIE_INTERCEPTOR"}] = 1;
-					o->vehiclePark[{&state, "VEHICLETYPE_HAWK_AIR_WARRIOR"}] = 1;
-					break;
-				// Technocrats Extopians Solmine Lifetree
-				case 5:
-					o->vehiclePark[{&state, "VEHICLETYPE_PHOENIX_HOVERCAR"}] = 3;
-					o->vehiclePark[{&state, "VEHICLETYPE_HOVERBIKE"}] = 2;
-					o->vehiclePark[{&state, "VEHICLETYPE_VALKYRIE_INTERCEPTOR"}] = 1;
-					o->vehiclePark[{&state, "VEHICLETYPE_HAWK_AIR_WARRIOR"}] = 1;
-					break;
-				// Cyberweb
-				case 6:
-					o->vehiclePark[{&state, "VEHICLETYPE_PHOENIX_HOVERCAR"}] = 3;
-					o->vehiclePark[{&state, "VEHICLETYPE_HOVERBIKE"}] = 2;
-					o->vehiclePark[{&state, "VEHICLETYPE_VALKYRIE_INTERCEPTOR"}] = 2;
-					o->vehiclePark[{&state, "VEHICLETYPE_HAWK_AIR_WARRIOR"}] = 1;
-					break;
-				// MSec
-				case 10:
-					o->vehiclePark[{&state, "VEHICLETYPE_PHOENIX_HOVERCAR"}] = 4;
-					o->vehiclePark[{&state, "VEHICLETYPE_HOVERBIKE"}] = 2;
-					o->vehiclePark[{&state, "VEHICLETYPE_VALKYRIE_INTERCEPTOR"}] = 3;
-					o->vehiclePark[{&state, "VEHICLETYPE_HAWK_AIR_WARRIOR"}] = 3;
-					break;
-				// SELF / Mutant Alliance
-				case 20:
-					o->vehiclePark[{&state, "VEHICLETYPE_PHOENIX_HOVERCAR"}] = 8;
-					o->vehiclePark[{&state, "VEHICLETYPE_HOVERBIKE"}] = 4;
-					o->vehiclePark[{&state, "VEHICLETYPE_VALKYRIE_INTERCEPTOR"}] = 5;
-					o->vehiclePark[{&state, "VEHICLETYPE_HAWK_AIR_WARRIOR"}] = 5;
-					break;
-				// Sirius
-				case 30:
-					o->vehiclePark[{&state, "VEHICLETYPE_PHOENIX_HOVERCAR"}] = 11;
-					o->vehiclePark[{&state, "VEHICLETYPE_HOVERBIKE"}] = 5;
-					o->vehiclePark[{&state, "VEHICLETYPE_VALKYRIE_INTERCEPTOR"}] = 8;
-					o->vehiclePark[{&state, "VEHICLETYPE_HAWK_AIR_WARRIOR"}] = 7;
-					break;
-				// Megapol
-				case 55:
-					if (i != ORG_MEGAPOL)
-					{
-						LogError("Modded game? Only Megapol should have vehicle park of 55?");
-					}
-					o->vehiclePark[{&state, "VEHICLETYPE_POLICE_HOVERCAR"}] = 18;
-					o->vehiclePark[{&state, "VEHICLETYPE_POLICE_CAR"}] = 15;
-					o->vehiclePark[{&state, "VEHICLETYPE_GRIFFON_AFV"}] = 9;
-					o->vehiclePark[{&state, "VEHICLETYPE_VALKYRIE_INTERCEPTOR"}] = 9;
-					o->vehiclePark[{&state, "VEHICLETYPE_HAWK_AIR_WARRIOR"}] = 9;
-					break;
-				// Gangs
-				case 60:
-					o->vehiclePark[{&state, "VEHICLETYPE_PHOENIX_HOVERCAR"}] = 24;
-					o->vehiclePark[{&state, "VEHICLETYPE_HOVERBIKE"}] = 12;
-					o->vehiclePark[{&state, "VEHICLETYPE_VALKYRIE_INTERCEPTOR"}] = 15;
-					o->vehiclePark[{&state, "VEHICLETYPE_HAWK_AIR_WARRIOR"}] = 15;
-					break;
-				default:
-					LogError("Modded game? Found unexpected vehiclePark value of {0}",
-					         (int)vdata.vehiclePark);
+				o->providesTransportationServices = true;
+				o->vehiclePark[{&state, "VEHICLETYPE_AIRTAXI"}] = 10;
+				o->vehiclePark[{&state, "VEHICLETYPE_AIRTRANS"}] = 10;
+				o->vehiclePark[{&state, "VEHICLETYPE_AUTOTAXI"}] = 10;
+				o->vehiclePark[{&state, "VEHICLETYPE_AUTOTRANS"}] = 10;
+				o->vehiclePark[{&state, "VEHICLETYPE_SPACE_LINER"}] = 6;
 			}
 
-			// Missions
-			// Minute shortcut
 			uint64_t m = (uint64_t)TICKS_PER_MINUTE;
 			// Second shortcut
 			uint64_t s = (uint64_t)TICKS_PER_SECOND;
