@@ -59,6 +59,7 @@
 #include "game/ui/city/diplomatictreatyscreen.h"
 #include "game/ui/city/infiltrationscreen.h"
 #include "game/ui/city/scorescreen.h"
+#include "game/ui/city/takeoverscreen.h"
 #include "game/ui/city/weeklyfundingscreen.h"
 #include "game/ui/components/basegraphics.h"
 #include "game/ui/components/controlgenerator.h"
@@ -4070,14 +4071,11 @@ bool CityView::handleGameStateEvent(Event *e)
 	{
 		case GameEventType::AlienTakeover:
 		{
-			// FIXME: Proper takeover message
+			// The original's screen; play goes on at the same speed afterwards
+			// (doc/takeover-screen-spec.md 2)
 			auto gameOrgEvent = dynamic_cast<GameOrganisationEvent *>(e);
 			fw().stageQueueCommand(
-			    {StageCmd::Command::PUSH,
-			     mksp<NotificationScreen>(
-			         state, *this,
-			         format("Aliens have taken over {0}", gameOrgEvent->organisation->name),
-			         gameEvent->type)});
+			    {StageCmd::Command::PUSH, mksp<TakeoverScreen>(state, gameOrgEvent->organisation)});
 		}
 		break;
 		case GameEventType::DefendTheBase:
