@@ -1497,7 +1497,7 @@ void GameState::updateEndOfDay()
 
 // Spawns alien reinforcements in CITYMAP_ALIEN based on the weekly UFO_GROWTH_<week> list,
 // capped by UFO_GROWTH_LIMIT minus the alien fleet already present.
-void GameState::updateUfoGrowth()
+void GameState::updateUfoGrowth(bool gameStart)
 {
 	const int week = static_cast<int>(this->gameTime.getWeek());
 
@@ -1539,7 +1539,9 @@ void GameState::updateUfoGrowth()
 			spawnerAlive = spawnerAlive || b->isAlive();
 		}
 	}
-	if (hasSpawner && !spawnerAlive)
+	// At game start no building has counted its tiles yet (initState links the scenery later),
+	// so every spawner looks destroyed; the first week's UFOs must still be made
+	if (hasSpawner && !spawnerAlive && !gameStart)
 	{
 		return;
 	}
@@ -1632,7 +1634,7 @@ void GameState::updateEndOfWeek(bool gameStart)
 {
 	updateOrgFinances();
 
-	updateUfoGrowth();
+	updateUfoGrowth(gameStart);
 	updateItemMarket();
 
 	fw().pushEvent(new GameEvent(GameEventType::WeeklyReport));
