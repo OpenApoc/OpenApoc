@@ -554,6 +554,12 @@ void CityTileView::render()
 				Vec2<int> bottomRight =
 				    imagePos + Vec2<int>{(int)image->size.x + 1, (int)image->size.y + 1};
 
+				// A vehicle entirely off the view gets no brackets (clamping would pull them in)
+				if (bottomRight.x <= 0 || bottomRight.y <= 0 || topLeft.x >= dpySize.x ||
+				    topLeft.y >= dpySize.y)
+				{
+					continue;
+				}
 				topLeft.x = clamp(topLeft.x, 0, dpySize.x - 1);
 				topLeft.y = clamp(topLeft.y, 0, dpySize.y - 1);
 				bottomRight.x = std::max(std::min(bottomRight.x, dpySize.x), topLeft.x + 1);
