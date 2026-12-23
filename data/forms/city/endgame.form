@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<openapoc>
+  <form id="FORM_ENDGAME_SCREEN">
+    <style minwidth="640" minheight="480">
+      <position x="centre" y="centre"/>
+      <size width="640" height="480"/>
+      <graphic id="BACKGROUND">
+        <position x="0" y="0"/>
+        <size width="640" height="480"/>
+      </graphic>
+      <label id="TITLE">
+        <position x="0" y="6"/>
+        <size width="640" height="28"/>
+        <alignment horizontal="centre" vertical="top"/>
+        <font>bigfont</font>
+      </label>
+      <label id="DATE">
+        <position x="24" y="388"/>
+        <size width="552" height="14"/>
+        <alignment horizontal="left" vertical="top"/>
+        <font>smalfont</font>
+      </label>
+      <label id="SCORE">
+        <position x="24" y="406"/>
+        <size width="552" height="14"/>
+        <alignment horizontal="left" vertical="top"/>
+        <font>smalfont</font>
+      </label>
+      <label id="TEXT">
+        <position x="24" y="424"/>
+        <size width="552" height="56"/>
+        <alignment horizontal="left" vertical="top"/>
+        <font>smalfont</font>
+      </label>
+      <graphicbutton id="BUTTON_OK">
+        <position x="602" y="443"/>
+        <size width="35" height="34"/>
+        <image/>
+        <imagedepressed>BUTTON_OK_DEPRESSED</imagedepressed>
+      </graphicbutton>
+    </style>
+  </form>
+</openapoc>

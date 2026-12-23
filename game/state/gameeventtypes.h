@@ -117,6 +117,7 @@ enum class GameEventType
 	MissionCompletedBuildingAlien,
 	GameWon,
 	GameLost,
+	GameLostBadDebts,
 
 	None
 };

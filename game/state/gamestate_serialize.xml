@@ -417,6 +417,7 @@
     <value>MissionCompletedBuildingAlien</value>
     <value>GameWon</value>
     <value>GameLost</value>
+    <value>GameLostBadDebts</value>
     <value>None</value>
   </enum>
   <enum>
@@ -1119,6 +1120,7 @@
     <member>researchUnlock</member>
     <member>accessTopic</member>
     <member>victory</member>
+    <member>destroyedScore</member>
     <member>pendingInvestigatorCount</member>
   </object>
   <object>
@@ -2128,5 +2130,6 @@
     <member>craftShotDownXCom</member>
     <member>incursions</member>
     <member>cityDamage</member>
+    <member>alienBuildingsDestroyed</member>
   </object>
 </openapoc_gamestate>

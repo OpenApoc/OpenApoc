@@ -53,6 +53,8 @@ class BuildingFunction;
 class UFOMissionPreference;
 
 static const int MAX_MESSAGES = 50;
+// The weekly check ends the game when X-COM's balance is below this (bad debts)
+static const int BAD_DEBTS_LIMIT = -5000;
 static const unsigned ORIGINAL_TICKS = 36;
 static const bool UPDATE_EVERY_TICK = false;
 
@@ -66,6 +68,7 @@ class GameScore
 	int craftShotDownXCom = 0;
 	int incursions = 0;
 	int cityDamage = 0;
+	int alienBuildingsDestroyed = 0;
 
 	int getTotal() const;
 	void reset();
@@ -276,6 +279,8 @@ class GameState : public std::enable_shared_from_this<GameState>
 	void updateOrgFinances();
 	void weeklyPlayerUpdate();
 	int calculateFundingModifier() const;
+	// X-COM's balance is below the bad debts limit
+	bool hasBadDebts() const;
 
 	void logEvent(GameEvent *ev);
 

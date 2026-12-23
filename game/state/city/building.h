@@ -89,6 +89,8 @@ class Building : public StateObject<Building>, public std::enable_shared_from_th
 	StateRef<ResearchTopic> accessTopic;
 	// Victory when successful at raiding this
 	bool victory = false;
+	// Score for winning the battle here (alien buildings, doc/game-end-spec.md)
+	int destroyedScore = 0;
 	// Initial alien building
 	bool initialInfiltration = false;
 
