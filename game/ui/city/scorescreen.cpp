@@ -76,22 +76,28 @@ void ScoreScreen::setScoreMode()
 		formScore->findControlTyped<Label>("TOTAL_W")->setText(
 		    format("{0}", state->weekScore.getTotal()));
 
+		// The totals before this week, as in the original, where each week's values move into
+		// the totals on Monday (doc/weekly-funding-spec.md)
 		formScore->findControlTyped<Label>("TACTICAL_T")
-		    ->setText(format("{0}", state->totalScore.tacticalMissions));
+		    ->setText(format("{0}", state->totalScore.tacticalMissions -
+		                                state->weekScore.tacticalMissions));
 		formScore->findControlTyped<Label>("RESEARCH_T")
-		    ->setText(format("{0}", state->totalScore.researchCompleted));
+		    ->setText(format("{0}", state->totalScore.researchCompleted -
+		                                state->weekScore.researchCompleted));
 		formScore->findControlTyped<Label>("ALIEN_T")->setText(
-		    format("{0}", state->totalScore.alienIncidents));
+		    format("{0}", state->totalScore.alienIncidents - state->weekScore.alienIncidents));
 		formScore->findControlTyped<Label>("UFO_SHOTDOWN_T")
-		    ->setText(format("{0}", state->totalScore.craftShotDownUFO));
+		    ->setText(format("{0}", state->totalScore.craftShotDownUFO -
+		                                state->weekScore.craftShotDownUFO));
 		formScore->findControlTyped<Label>("CRAFT_SHOTDOWN_T")
-		    ->setText(format("{0}", state->totalScore.craftShotDownXCom));
+		    ->setText(format("{0}", state->totalScore.craftShotDownXCom -
+		                                state->weekScore.craftShotDownXCom));
 		formScore->findControlTyped<Label>("INCURSIONS_T")
-		    ->setText(format("{0}", state->totalScore.incursions));
+		    ->setText(format("{0}", state->totalScore.incursions - state->weekScore.incursions));
 		formScore->findControlTyped<Label>("DAMAGE_T")
-		    ->setText(format("{0}", state->totalScore.cityDamage));
+		    ->setText(format("{0}", state->totalScore.cityDamage - state->weekScore.cityDamage));
 		formScore->findControlTyped<Label>("TOTAL_T")->setText(
-		    format("{0}", state->totalScore.getTotal()));
+		    format("{0}", state->totalScore.getTotal() - state->weekScore.getTotal()));
 	}
 
 	title->setText(tr("SCORE"));
@@ -171,7 +177,10 @@ void ScoreScreen::setFinanceMode()
 		{
 			for (auto &f : b.second->facilities)
 			{
-				basesCosts += f->type->weeklyCost;
+				if (f->buildTime == 0)
+				{
+					basesCosts += f->type->weeklyCost;
+				}
 			}
 		}
 		formFinance->findControlTyped<Label>("BASES_TOTAL_W")

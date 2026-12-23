@@ -33,12 +33,11 @@ WeeklyFundingScreen::~WeeklyFundingScreen() = default;
 
 void WeeklyFundingScreen::begin()
 {
-	// After funding has stopped there is no assessment any more; the week that stopped it still
-	// shows the reason, as in the original
+	// After funding has stopped there is no assessment any more, only the finance screen; the
+	// week that stopped it still shows the reason, as in the original
 	if (state->fundingTerminated && state->fundingTerminationShown)
 	{
-		state->weekScore.reset();
-		fw().stageQueueCommand({StageCmd::Command::POP});
+		fw().stageQueueCommand({StageCmd::Command::REPLACE, mksp<ScoreScreen>(state, true)});
 		return;
 	}
 
@@ -74,49 +73,39 @@ void WeeklyFundingScreen::begin()
 	}
 	else
 	{
-		const int modifier = state->calculateFundingModifier();
-
-		const int availableGovFunds = government->balance / 2;
-
-		if (availableGovFunds < currentIncome)
+		// The assessment was made by the weekly step (GameState::weeklyPlayerUpdate)
+		const int adjustment = state->fundingAdjustment;
+		if (state->fundingCut)
 		{
-			// Reduce this week's income if government doesn't have enough funds
-			currentIncome = (availableGovFunds < 0) ? 0 : availableGovFunds;
-
 			ratingDescription = tr("Unfortunately the Senate has to limit X-COM funding due to the "
 			                       "poor state of government finances.");
 		}
-		else if (modifier < 0)
+		else if (adjustment < 0)
 		{
 			ratingDescription = tr("The Senate is not pleased with the performance of X-COM and "
 			                       "has reduced funding accordingly.");
 		}
-		else if (modifier > 0)
+		else if (adjustment > 0)
 		{
 			ratingDescription = tr("The Senate is pleased with the performance of X-COM and has "
 			                       "increased funding accordingly.");
 		}
 		else
 		{
-			// Neutral rating, no rating message. Move up the labels.
+			// Neutral rating: no description, so move the funding labels up
 			labelAdjustment->Location.y -= 44;
 			labelNextWeekIncome->Location.y -= 44;
 		}
 
-		// Income adjustment is still based on base player funding, not current one
-		const int adjustment = (modifier == 0) ? 0 : state->previousWeekIncome / modifier;
-
 		labelAdjustment->setText(
 		    format(tr("Funding adjustment> ${0}"), state->formatCurrency(adjustment)));
-		labelNextWeekIncome->setText(format(tr("Income for next week> ${0}"),
-		                                    state->formatCurrency(currentIncome + adjustment)));
+		labelNextWeekIncome->setText(
+		    format(tr("Income for next week> ${0}"), state->formatCurrency(player->income)));
 	}
 
 	labelCurrentIncome->setText(
 	    format(tr("Current income> ${0}"), state->formatCurrency(currentIncome)));
 	labelRatingDescription->setText(ratingDescription);
-
-	state->weekScore.reset();
 }
 
 void WeeklyFundingScreen::pause() {}

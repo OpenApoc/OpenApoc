@@ -1840,9 +1840,14 @@ void CityView::begin()
 	}
 	if (state->newGame)
 	{
+		// The original posts the welcome to the message log and starts at slow speed
+		// (doc/weekly-funding-spec.md)
 		state->newGame = false;
-		baseForm->findControlTyped<Ticker>("NEWS_TICKER")
-		    ->addMessage(tr("Welcome to X-COM Apocalypse"));
+		const UString welcome = tr("Welcome to X-COM Apocalypse");
+		baseForm->findControlTyped<Ticker>("NEWS_TICKER")->addMessage(welcome);
+		state->messages.emplace_back(
+		    EventMessage{state->gameTime, welcome, EventMessage::NO_LOCATION});
+		setUpdateSpeed(CityUpdateSpeed::Speed1);
 	}
 }
 
