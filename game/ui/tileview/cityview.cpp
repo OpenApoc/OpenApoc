@@ -4085,7 +4085,8 @@ bool CityView::handleGameStateEvent(Event *e)
 			auto gameDefenseEvent = dynamic_cast<GameDefenseEvent *>(e);
 			fw().stageQueueCommand(
 			    {StageCmd::Command::PUSH, mksp<BaseDefenseScreen>(state, gameDefenseEvent->base,
-			                                                      gameDefenseEvent->organisation)});
+			                                                      gameDefenseEvent->organisation,
+			                                                      gameDefenseEvent->attackers)});
 			break;
 		}
 		case GameEventType::UfoRecoveryBegin:

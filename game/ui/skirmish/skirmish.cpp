@@ -26,6 +26,25 @@ namespace OpenApoc
 namespace
 {
 
+// The relations of every organisation to X-COM, restored when a skirmish ends
+void saveRelations(GameState &state, std::map<StateRef<Organisation>, float> &relations,
+                   std::map<StateRef<Organisation>, float> &longTermRelations)
+{
+	for (auto &o : state.organisations)
+	{
+		if (o.first == state.getPlayer().id)
+		{
+			continue;
+		}
+		relations[{&state, o.first}] = o.second->getRelationTo(state.getPlayer());
+		auto longTerm = o.second->long_term_relations.find(state.getPlayer());
+		if (longTerm != o.second->long_term_relations.end())
+		{
+			longTermRelations[{&state, o.first}] = longTerm->second;
+		}
+	}
+}
+
 std::shared_future<void> loadBattleBuilding(bool hotseat, sp<Building> building, GameState *state,
                                             StateRef<Base> playerBase, bool raid, bool customAliens,
                                             std::map<StateRef<AgentType>, int> aliens,
@@ -63,21 +82,17 @@ std::shared_future<void> loadBattleBuilding(bool hotseat, sp<Building> building,
 		    const int *guardsRef = customGuards ? &guards : nullptr;
 		    const int *civiliansRef = customCivilians ? &civilians : nullptr;
 
+		    // Battle set-up can change relations (a raid lowers them), so save them first
+		    std::map<StateRef<Organisation>, float> relations, longTermRelations;
+		    saveRelations(*state, relations, longTermRelations);
 		    Battle::beginBattle(*state, hotseat, org, agents, aliensRef, guardsRef, civiliansRef,
 		                        veh, bld);
 		    // Skirmish settings
 		    state->current_battle->skirmish = true;
 		    state->current_battle->scoreBeforeSkirmish = state->totalScore.tacticalMissions;
 		    state->totalScore.tacticalMissions = score;
-		    for (auto &o : state->organisations)
-		    {
-			    if (o.first == state->getPlayer().id)
-			    {
-				    continue;
-			    }
-			    state->current_battle->relationshipsBeforeSkirmish[{state, o.first}] =
-			        o.second->getRelationTo(state->getPlayer());
-		    }
+		    state->current_battle->relationshipsBeforeSkirmish = relations;
+		    state->current_battle->longTermRelationshipsBeforeSkirmish = longTermRelations;
 	    });
 	return loadTask;
 }
@@ -119,20 +134,16 @@ std::shared_future<void> loadBattleVehicle(bool hotseat, sp<VehicleType> vehicle
 			    agent->enterVehicle(*state, playerVehRef);
 		    }
 		    const std::map<StateRef<AgentType>, int> *aliensRef = customAliens ? &aliens : nullptr;
+		    // Battle set-up can change relations (a raid lowers them), so save them first
+		    std::map<StateRef<Organisation>, float> relations, longTermRelations;
+		    saveRelations(*state, relations, longTermRelations);
 		    Battle::beginBattle(*state, hotseat, org, agents, aliensRef, playerVehRef, ufo);
 		    // Skirmish settings
 		    state->current_battle->skirmish = true;
 		    state->current_battle->scoreBeforeSkirmish = state->totalScore.tacticalMissions;
 		    state->totalScore.tacticalMissions = score;
-		    for (auto &o : state->organisations)
-		    {
-			    if (o.first == state->getPlayer().id)
-			    {
-				    continue;
-			    }
-			    state->current_battle->relationshipsBeforeSkirmish[{state, o.first}] =
-			        o.second->getRelationTo(state->getPlayer());
-		    }
+		    state->current_battle->relationshipsBeforeSkirmish = relations;
+		    state->current_battle->longTermRelationshipsBeforeSkirmish = longTermRelations;
 	    });
 
 	return loadTask;

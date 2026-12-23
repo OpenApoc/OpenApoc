@@ -17,16 +17,18 @@ namespace OpenApoc
 namespace
 {
 std::shared_future<void> loadBattleBase(sp<GameState> state, StateRef<Base> base,
-                                        StateRef<Organisation> attacker)
+                                        StateRef<Organisation> attacker,
+                                        std::map<StateRef<AgentType>, int> attackers)
 {
 	auto loadTask = fw().threadPoolEnqueue(
-	    [base, state, attacker]() -> void
+	    [base, state, attacker, attackers]() -> void
 	    {
 		    std::list<StateRef<Agent>> agents;
 		    StateRef<Vehicle> veh = {};
 
 		    bool hotseat = false;
-		    const std::map<StateRef<AgentType>, int> *aliens = nullptr;
+		    const std::map<StateRef<AgentType>, int> *aliens =
+		        attackers.empty() ? nullptr : &attackers;
 		    const int *guards = nullptr;
 		    const int *civilians = nullptr;
 
@@ -39,9 +41,10 @@ std::shared_future<void> loadBattleBase(sp<GameState> state, StateRef<Base> base
 } // namespace
 
 BaseDefenseScreen::BaseDefenseScreen(sp<GameState> state, StateRef<Base> base,
-                                     StateRef<Organisation> attacker)
+                                     StateRef<Organisation> attacker,
+                                     std::map<StateRef<AgentType>, int> attackers)
     : Stage(), menuform(ui().getForm("city/basedefense")), state(state), base(base),
-      attacker(attacker)
+      attacker(attacker), attackers(std::move(attackers))
 {
 }
 
@@ -51,9 +54,10 @@ void BaseDefenseScreen::initiateDefenseMission(StateRef<Base> base, StateRef<Org
 {
 	bool isBuilding = true;
 	bool isRaid = false;
-	fw().stageQueueCommand({StageCmd::Command::REPLACEALL,
-	                        mksp<BattleBriefing>(state, attacker, base->building.id, isBuilding,
-	                                             isRaid, loadBattleBase(state, base, attacker))});
+	fw().stageQueueCommand(
+	    {StageCmd::Command::REPLACEALL,
+	     mksp<BattleBriefing>(state, attacker, base->building.id, isBuilding, isRaid,
+	                          loadBattleBase(state, base, attacker, attackers))});
 }
 void BaseDefenseScreen::begin()
 {

@@ -8,6 +8,7 @@
 #include "tools/extractors/common/agent.h"
 #include "tools/extractors/common/audio.h"
 #include "tools/extractors/common/baselayout.h"
+#include "tools/extractors/common/battlemapsize.h"
 #include "tools/extractors/common/building.h"
 #include "tools/extractors/common/bulletsprite.h"
 #include "tools/extractors/common/canonstring.h"
@@ -89,6 +90,8 @@ class UFO2P
 	std::unique_ptr<DataChunk<CrewData>> crew_ufo_downed;
 	std::unique_ptr<DataChunk<CrewData>> crew_ufo_deposit;
 	std::unique_ptr<DataChunk<CrewData>> crew_alien_building;
+
+	std::unique_ptr<DataChunk<BattleMapSizeData>> battle_map_sizes;
 
 	std::unique_ptr<DataChunk<BuildingCostData>> building_cost_data;
 	std::unique_ptr<DataChunk<OrgInfiltrationSpeed>> infiltration_speed_org;

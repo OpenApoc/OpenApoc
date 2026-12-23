@@ -31,6 +31,17 @@ template <> const UString &StateObject<AgentType>::getTypeName()
 	return name;
 }
 
+const std::vector<UString> &AgentType::getAlienSpeciesOrder()
+{
+	static const std::vector<UString> order = {
+	    "AGENTTYPE_MULTIWORM_EGG",      "AGENTTYPE_BRAINSUCKER", "AGENTTYPE_MULTIWORM",
+	    "AGENTTYPE_HYPERWORM",          "AGENTTYPE_CHRYSALIS",   "AGENTTYPE_ANTHROPOD",
+	    "AGENTTYPE_SKELETOID",          "AGENTTYPE_SPITTER",     "AGENTTYPE_POPPER",
+	    "AGENTTYPE_MEGASPAWN",          "AGENTTYPE_PSIMORPH",    "AGENTTYPE_QUEENSPAWN",
+	    "AGENTTYPE_MICRONOID_AGGREGATE"};
+	return order;
+}
+
 template <>
 const UString &StateObject<AgentType>::getId(const GameState &state, const sp<AgentType> ptr)
 {

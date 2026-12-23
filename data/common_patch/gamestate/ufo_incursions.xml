@@ -219,7 +219,7 @@
       <primaryList>
         <entry>
           <first>VEHICLETYPE_ALIEN_ASSAULT_SHIP</first>
-          <second>1</second>
+          <second>2</second>
         </entry>
         <entry>
           <first>VEHICLETYPE_ALIEN_DESTROYER</first>
@@ -307,6 +307,10 @@
           <first>VEHICLETYPE_ALIEN_BATTLESHIP</first>
           <second>1</second>
         </entry>
+        <entry>
+          <first>VEHICLETYPE_ALIEN_ASSAULT_SHIP</first>
+          <second>2</second>
+        </entry>
       </primaryList>
       <escortList>
         <entry>
@@ -319,29 +323,6 @@
   </entry>
   <entry>
     <key>UFO_INCURSION_I4</key>
-    <value>
-      <primaryMission>Infiltration</primaryMission>
-      <primaryList>
-        <entry>
-          <first>VEHICLETYPE_ALIEN_BATTLESHIP</first>
-          <second>1</second>
-        </entry>
-        <entry>
-          <first>VEHICLETYPE_ALIEN_ASSAULT_SHIP</first>
-          <second>2</second>
-        </entry>
-      </primaryList>
-      <escortList>
-        <entry>
-          <first>VEHICLETYPE_ALIEN_ESCORT</first>
-          <second>2</second>
-        </entry>
-      </escortList>
-      <priority>4</priority>
-    </value>
-  </entry>
-  <entry>
-    <key>UFO_INCURSION_I3</key>
     <value>
       <primaryMission>Infiltration</primaryMission>
       <primaryList>
@@ -362,6 +343,25 @@
           <second>1</second>
         </entry>
       </attackList>
+      <priority>4</priority>
+    </value>
+  </entry>
+  <entry>
+    <key>UFO_INCURSION_I3</key>
+    <value>
+      <primaryMission>Infiltration</primaryMission>
+      <primaryList>
+        <entry>
+          <first>VEHICLETYPE_ALIEN_BATTLESHIP</first>
+          <second>1</second>
+        </entry>
+      </primaryList>
+      <escortList>
+        <entry>
+          <first>VEHICLETYPE_ALIEN_ESCORT</first>
+          <second>2</second>
+        </entry>
+      </escortList>
       <priority>3</priority>
     </value>
   </entry>
@@ -484,7 +484,7 @@
       <primaryList>
         <entry>
           <first>VEHICLETYPE_ALIEN_BOMBER</first>
-          <second>2</second>
+          <second>3</second>
         </entry>
 		 <entry>
           <first>VEHICLETYPE_ALIEN_DESTROYER</first>
@@ -526,7 +526,7 @@
 	  <escortList>
         <entry>
           <first>VEHICLETYPE_ALIEN_FAST_ATTACK_SHIP</first>
-          <second>3</second>
+          <second>2</second>
         </entry>
       </escortList>
       <priority>7</priority>
@@ -713,7 +713,7 @@
       <primaryList>
         <entry>
           <first>VEHICLETYPE_ALIEN_PROBE</first>
-          <second>2</second>
+          <second>3</second>
         </entry>
 		<entry>
           <first>VEHICLETYPE_ALIEN_SCOUT</first>

@@ -1768,7 +1768,7 @@ bool BattleUnit::applyDamage(GameState &state, int power, StateRef<DamageType> d
 	}
 	else
 	{
-		armorValue = agent->type->armor.at(bodyPart);
+		armorValue = agent->getNaturalArmor(state, bodyPart);
 		damageModifier = agent->type->damage_modifier;
 	}
 

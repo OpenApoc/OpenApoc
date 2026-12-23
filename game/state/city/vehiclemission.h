@@ -16,6 +16,10 @@ static const int DIMENSION_GATE_DELAY = TICKS_PER_SECOND / 2;
 static const int FOLLOW_BOUNDS_XY = 4;
 static const int FOLLOW_BOUNDS_Z = 1;
 static const int TARGET_BUILDING_DISTANCE_LIMIT = 30;
+// Infiltration targets: building centre at 2 * max(|dx|, |dy|) + min(|dx|, |dy|) below this
+static const int INFILTRATION_TARGET_DISTANCE_LIMIT = 61;
+// A deposit caps each species count in the building at this
+static const int MAX_ALIENS_DEPOSITED = 100;
 static const float FOLLOW_RANGE =
     sqrtf(2 * FOLLOW_BOUNDS_XY * FOLLOW_BOUNDS_XY + FOLLOW_BOUNDS_Z * FOLLOW_BOUNDS_Z);
 
@@ -193,6 +197,13 @@ class VehicleMission
 	int getDefaultIterationCount(Vehicle &v);
 	static Vec3<float> getRandomMapEdgeCoordinates(GameState &state, StateRef<City> city);
 	bool acquireTargetBuilding(GameState &state, Vehicle &v);
+	// Original game's infiltration target choice (doc/first-infestation-spec.md section 4)
+	static StateRef<Building> pickInfiltrationTarget(GameState &state, const Vehicle &v);
+	// An infiltrating UFO of this type deposits its aliens (doc/first-infestation-spec.md 4)
+	static void depositAliens(GameState &state, Building &building, const VehicleType &type);
+	// Aliens a UFO of this type attacks an X-COM base with (doc/first-infestation-spec.md 4)
+	static std::map<StateRef<AgentType>, int> getBaseAttackers(GameState &state,
+	                                                           const VehicleType &type);
 	void updateTimer(unsigned ticks);
 	void takePositionNearPortal(GameState &state, Vehicle &v);
 	static bool canRecoverVehicle(const GameState &state, const Vehicle &v, const Vehicle &target);

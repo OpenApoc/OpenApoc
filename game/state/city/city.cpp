@@ -469,9 +469,19 @@ void City::generatePortals(GameState &state)
 
 void City::updateInfiltration(GameState &state)
 {
+	// Like the original, only while this city is the one being played; growth runs in every
+	// building before any aliens move (doc/first-infestation-spec.md sections 5 and 6)
+	if (state.current_city.id != id)
+	{
+		return;
+	}
 	for (auto &b : buildings)
 	{
 		b->alienGrowth(state);
+	}
+	for (auto &b : buildings)
+	{
+		b->alienMovement(state);
 	}
 }
 

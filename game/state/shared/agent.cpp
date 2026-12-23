@@ -859,6 +859,39 @@ void Agent::updatePsiDefence()
 	    current_stats.psi_defence + MIND_SHIELD_PSI_DEFENCE_BONUS * mindShieldsInUse;
 }
 
+void Agent::applyDifficultyScaling(GameState &state)
+{
+	// The original never scales the Corporate Boss (doc/first-infestation-spec.md section 12)
+	if (difficultyScaled || type.id == "AGENTTYPE_CORPORATE_BOSS")
+	{
+		return;
+	}
+	difficultyScaled = true;
+	const int d = state.difficulty;
+	auto scale = [](int value, int percent) { return value * percent / 100; };
+	auto &s = current_stats;
+	s.health = scale(s.health, 100 + 4 * d);
+	s.setSpeed(scale(s.speed, 100 + 4 * d));
+	s.reactions = scale(s.reactions, 100 + 4 * d);
+	// OpenApoc keeps stamina x 10
+	s.stamina = scale(s.stamina / 10, 100 + 4 * d) * 10;
+	// The original stores a miss figure (OpenApoc's 100 - accuracy) and lowers it
+	s.accuracy = 100 - scale(100 - s.accuracy, 100 - 4 * d);
+	s.psi_energy = std::min(100, scale(s.psi_energy, 100 + 2 * d));
+	s.psi_attack = std::min(100, scale(s.psi_attack, 100 + d));
+	s.psi_defence = std::min(100, scale(s.psi_defence + 2 * d, 100 + d));
+	initial_stats = s;
+	updateModifiedStats();
+	// The unit is fresh, so its current health is the scaled maximum
+	modified_stats.health = s.health;
+}
+
+int Agent::getNaturalArmor(const GameState &state, BodyPart bodyPart) const
+{
+	const int armor = type->armor.at(bodyPart);
+	return difficultyScaled ? armor * (100 + 16 * state.difficulty) / 100 : armor;
+}
+
 void Agent::updateIsBrainsucker()
 {
 	isBrainsucker = false;
