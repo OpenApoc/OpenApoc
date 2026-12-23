@@ -281,6 +281,7 @@ void Tile::updateBattlescapeUIDrawOrder()
 void Tile::updateBattlescapeUnitPresent()
 {
 	firstUnitPresent = nullptr;
+	doorOpeningUnitPresent = false;
 	for (auto &o : intersectingObjects)
 	{
 		if (o->getType() == TileObject::Type::Unit)
@@ -293,22 +294,21 @@ void Tile::updateBattlescapeUnitPresent()
 			auto pos = o->getPosition();
 			auto x = pos.x - position.x;
 			auto y = pos.y - position.y;
-			// A small unit's bounds can reach into the tile above it, so only count it
-			// if it is standing in this tile, otherwise it opens doors on the level above
-			bool standingHere = o->getOwningTile() == this;
+			// A small unit's bounds can reach into the tile above it, so only count it if it is
+			// standing in this tile, or high enough in the tile below to step up a level (the
+			// top of a staircase, as in canEnterTile); otherwise it opens doors on the level
+			// above
+			auto *standingTile = o->getOwningTile();
+			bool standingHere = standingTile == this || standingTile->height >= 0.675f;
 			doorOpeningUnitPresent =
-			    doorOpeningUnitPresent |
-			        (standingHere && x > 0.45f && x < 0.55f && y > 0.45f && y < 0.55f) ||
+			    doorOpeningUnitPresent ||
+			    (standingHere && x > 0.45f && x < 0.55f && y > 0.45f && y < 0.55f) ||
 			    u->getUnit()->isLarge();
 			if (firstUnitPresent && doorOpeningUnitPresent)
 			{
 				break;
 			}
 		}
-	}
-	if (!firstUnitPresent)
-	{
-		doorOpeningUnitPresent = false;
 	}
 }
 
