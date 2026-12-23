@@ -45,6 +45,7 @@ class BuildingFunction : public StateObject<BuildingFunction>
 	int prestige = 0;
 	int infiltrationSpeed = 0;
 	int detectionWeight = 0;
+	bool spawnsUfos = false;
 	StateRef<UfopaediaEntry> ufopaedia_entry;
 };
 

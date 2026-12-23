@@ -981,7 +981,7 @@ void Building::underAttack(GameState &state, StateRef<Organisation> attacker)
 		std::list<StateRef<Vehicle>> toLaunch;
 		for (auto &v : currentVehicles)
 		{
-			if (v->canDefend())
+			if (v->owner == owner && v->canDefend())
 			{
 				toLaunch.push_back(v);
 			}

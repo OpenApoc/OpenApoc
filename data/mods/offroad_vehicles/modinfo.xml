@@ -1,0 +1,18 @@
+<?xml version="1.0"?>
+<openapoc_modinfo>
+	<name>Offroad Vehicles</name>
+	<author>Kurtsley</author>
+	<version>0.1</version>
+	<description>The Wolfhound APC and Griffon AFV have the ability to drive off-road.</description>
+	<link>http://www.openapoc.org</link>
+	<id>org.openapoc.offroad_vehicles</id>
+	<datapath></datapath>
+	<statepath>offroad_vehicles_gamestate</statepath>
+	<minversion></minversion>
+	<difficulty_submods />
+	<requires>
+		<entry>org.openapoc.base</entry>
+	</requires>
+	<conflicts />
+	<languages />
+</openapoc_modinfo>

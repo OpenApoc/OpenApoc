@@ -1084,6 +1084,7 @@
     <member>prestige</member>
     <member>infiltrationSpeed</member>
     <member>detectionWeight</member>
+    <member>spawnsUfos</member>
     <member>ufopaedia_entry</member>
   </object>
   <object>
