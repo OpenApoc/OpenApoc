@@ -73,3 +73,12 @@ struct BuildingInfiltrationSpeed
 static_assert(sizeof(struct BuildingInfiltrationSpeed) == 4, "Invalid OrgInfiltrationSpeed size");
 #define BUILDING_INFILTRATION_SPEED_OFFSET_START 1319916
 #define BUILDING_INFILTRATION_SPEED_OFFSET_END 1320112
+
+// Score for winning an alien building's battle, by building function
+struct AlienBuildingScore
+{
+	int32_t score;
+};
+static_assert(sizeof(struct AlienBuildingScore) == 4, "Invalid AlienBuildingScore size");
+#define ALIEN_BUILDING_SCORE_OFFSET_START 1645436
+#define ALIEN_BUILDING_SCORE_OFFSET_END 1645476

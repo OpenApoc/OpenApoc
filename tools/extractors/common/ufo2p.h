@@ -94,6 +94,7 @@ class UFO2P
 	std::unique_ptr<DataChunk<OrgInfiltrationSpeed>> infiltration_speed_org;
 	std::unique_ptr<DataChunk<AgentInfiltrationSpeed>> infiltration_speed_agent;
 	std::unique_ptr<DataChunk<BuildingInfiltrationSpeed>> infiltration_speed_building;
+	std::unique_ptr<DataChunk<AlienBuildingScore>> alien_building_score;
 
 	UString getOrgId(int idx) const
 	{

@@ -73,6 +73,8 @@ void ScoreScreen::setScoreMode()
 		    ->setText(format("{0}", state->weekScore.incursions));
 		formScore->findControlTyped<Label>("DAMAGE_W")
 		    ->setText(format("{0}", state->weekScore.cityDamage));
+		formScore->findControlTyped<Label>("ALIEN_BUILDINGS_W")
+		    ->setText(format("{0}", state->weekScore.alienBuildingsDestroyed));
 		formScore->findControlTyped<Label>("TOTAL_W")->setText(
 		    format("{0}", state->weekScore.getTotal()));
 
@@ -90,6 +92,8 @@ void ScoreScreen::setScoreMode()
 		    ->setText(format("{0}", state->totalScore.incursions));
 		formScore->findControlTyped<Label>("DAMAGE_T")
 		    ->setText(format("{0}", state->totalScore.cityDamage));
+		formScore->findControlTyped<Label>("ALIEN_BUILDINGS_T")
+		    ->setText(format("{0}", state->totalScore.alienBuildingsDestroyed));
 		formScore->findControlTyped<Label>("TOTAL_T")->setText(
 		    format("{0}", state->totalScore.getTotal()));
 	}

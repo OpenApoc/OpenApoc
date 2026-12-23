@@ -1562,8 +1562,14 @@ void GameState::updateEndOfWeek(bool gameStart)
 	updateUfoGrowth(gameStart);
 	updateItemMarket();
 
-	fw().pushEvent(new GameEvent(GameEventType::WeeklyReport));
 	weeklyPlayerUpdate();
+	// Bad debts end the game after the weekly overheads (doc/game-end-spec.md). The event
+	// goes first so that its screen sits under the weekly screens and shows after them.
+	if (!gameStart && hasBadDebts())
+	{
+		fw().pushEvent(new GameEvent(GameEventType::GameLostBadDebts));
+	}
+	fw().pushEvent(new GameEvent(GameEventType::WeeklyReport));
 
 	if (!gameStart)
 	{
@@ -1783,6 +1789,8 @@ void GameState::updateOrgFinances()
 	}
 }
 
+bool GameState::hasBadDebts() const { return player->balance < BAD_DEBTS_LIMIT; }
+
 int GameState::calculateFundingModifier() const
 {
 	int fundingModifier = 0;
@@ -1944,7 +1952,7 @@ uint64_t getNextObjectID(GameState &state, const UString &objectPrefix)
 int GameScore::getTotal() const
 {
 	return tacticalMissions + researchCompleted + alienIncidents + craftShotDownUFO +
-	       craftShotDownXCom + incursions + cityDamage;
+	       craftShotDownXCom + incursions + cityDamage + alienBuildingsDestroyed;
 }
 
 void GameScore::reset()
@@ -1956,6 +1964,7 @@ void GameScore::reset()
 	craftShotDownXCom = 0;
 	incursions = 0;
 	cityDamage = 0;
+	alienBuildingsDestroyed = 0;
 }
 
 void GameState::loadMods()

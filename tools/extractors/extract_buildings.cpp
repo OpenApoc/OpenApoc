@@ -90,6 +90,8 @@ void InitialGameStateExtractor::extractBuildings(GameState &state, UString bldFi
 				b->victory = true;
 			}
 
+			b->destroyedScore = ufo2p.alien_building_score->get(entry.function_idx).score;
+
 			// Load crew
 			auto crew = ufo2p.crew_alien_building->get(entry.function_idx);
 			UFO2P::fillCrew(state, crew, b->preset_crew);

@@ -57,6 +57,7 @@
 #include "game/ui/city/bribescreen.h"
 #include "game/ui/city/buildingscreen.h"
 #include "game/ui/city/diplomatictreatyscreen.h"
+#include "game/ui/city/endgamescreen.h"
 #include "game/ui/city/infiltrationscreen.h"
 #include "game/ui/city/scorescreen.h"
 #include "game/ui/city/weeklyfundingscreen.h"
@@ -4428,21 +4429,16 @@ bool CityView::handleGameStateEvent(Event *e)
 		}
 		break;
 		case GameEventType::GameWon:
-		{
-			setUpdateSpeed(CityUpdateSpeed::Pause);
-			auto message_box = mksp<MessageBox>(
-			    tr("VICTORY"), gameEvent->message(), MessageBox::ButtonOptions::Ok, []()
-			    { fw().stageQueueCommand({StageCmd::Command::REPLACEALL, mksp<MainMenu>()}); });
-			fw().stageQueueCommand({StageCmd::Command::PUSH, message_box});
-		}
-		break;
 		case GameEventType::GameLost:
+		case GameEventType::GameLostBadDebts:
 		{
 			setUpdateSpeed(CityUpdateSpeed::Pause);
-			auto message_box = mksp<MessageBox>(
-			    tr("DEFEAT"), gameEvent->message(), MessageBox::ButtonOptions::Ok, []()
-			    { fw().stageQueueCommand({StageCmd::Command::REPLACEALL, mksp<MainMenu>()}); });
-			fw().stageQueueCommand({StageCmd::Command::PUSH, message_box});
+			const auto outcome = (gameEvent->type == GameEventType::GameWon)
+			                         ? EndGameScreen::Outcome::Victory
+			                     : (gameEvent->type == GameEventType::GameLost)
+			                         ? EndGameScreen::Outcome::DefeatNoBases
+			                         : EndGameScreen::Outcome::DefeatBadDebts;
+			fw().stageQueueCommand({StageCmd::Command::PUSH, mksp<EndGameScreen>(state, outcome)});
 		}
 		break;
 		default:
