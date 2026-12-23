@@ -646,7 +646,15 @@ void GameState::startGame()
 
 	gameTime = GameTime::midday();
 
-	updateEndOfWeek(true);
+	// The original runs the organisations' weekly economy twice, silently, and makes the first
+	// UFOs. X-COM gets no grant: its funds come from the difficulty's data
+	// (doc/weekly-funding-spec.md).
+	for (int i = 0; i < 2; i++)
+	{
+		updateOrgFinances();
+		updateItemMarket();
+	}
+	updateUfoGrowth(true);
 
 	newGame = true;
 	firstDetection = true;
@@ -1232,7 +1240,7 @@ void GameState::update(unsigned int ticks)
 		}
 		if (gameTime.weekPassed())
 		{
-			this->updateEndOfWeek(false);
+			this->updateEndOfWeek();
 		}
 		gameTime.clearFlags();
 
@@ -1413,11 +1421,9 @@ void GameState::updateEndOfDay()
 		c.second->dailyLoop(*this);
 	}
 
-	// Check if today is the first day of the week (monday).
-	// In that case, do not show the daily report as it's already part of the weekly report
-	// event
-	if (this->gameTime.getMonthDay() != this->gameTime.getFirstDayOfCurrentWeek())
-		fw().pushEvent(new GameEvent(GameEventType::DailyReport));
+	// The score screen shows every day; on Mondays it comes after the weekly screens, which are
+	// raised later and so open on top of it
+	fw().pushEvent(new GameEvent(GameEventType::DailyReport));
 }
 
 // Spawns alien reinforcements in CITYMAP_ALIEN based on the weekly UFO_GROWTH_<week> list,
@@ -1555,73 +1561,83 @@ void GameState::updateItemMarket()
 	}
 }
 
-void GameState::updateEndOfWeek(bool gameStart)
+void GameState::updateEndOfWeek()
 {
 	updateOrgFinances();
 
-	updateUfoGrowth(gameStart);
+	updateUfoGrowth(false);
 	updateItemMarket();
 
-	fw().pushEvent(new GameEvent(GameEventType::WeeklyReport));
 	weeklyPlayerUpdate();
+	fw().pushEvent(new GameEvent(GameEventType::WeeklyReport));
 
-	if (!gameStart)
+	int maxOrgTechLevel = 1;
+	for (auto &es : equipment_sets)
 	{
-		int maxOrgTechLevel = 1;
-		for (auto &es : equipment_sets)
+		if (es.second->type == EquipmentSet::Type::Human)
 		{
-			if (es.second->type == EquipmentSet::Type::Human)
-			{
-				maxOrgTechLevel = std::max(maxOrgTechLevel, es.second->min_score);
-			}
-		}
-		for (auto &[id, org] : organisations)
-		{
-			if (id != player.id && id != aliens.id && id != civilian.id)
-			{
-				org->tech_level = std::min(org->tech_level + 1, maxOrgTechLevel);
-			}
-		}
-
-		for (auto &c : this->cities)
-		{
-			c.second->weeklyLoop(*this);
+			maxOrgTechLevel = std::max(maxOrgTechLevel, es.second->min_score);
 		}
 	}
+	for (auto &[id, org] : organisations)
+	{
+		if (id != player.id && id != aliens.id && id != civilian.id)
+		{
+			org->tech_level = std::min(org->tech_level + 1, maxOrgTechLevel);
+		}
+	}
+
+	for (auto &c : this->cities)
+	{
+		c.second->weeklyLoop(*this);
+	}
+
+	// After the assessment, the week's score starts again (its values are already in the
+	// totals)
+	weekScore.reset();
 }
 
 void GameState::weeklyPlayerUpdate()
 {
-	// Player government income
+	// This week's grant, paid by the government at the last assessment
+	// (doc/weekly-funding-spec.md)
+	const int grant = player->income;
+	player->balance += grant;
+
+	// Assessment of next week's grant
 	if (!fundingTerminated)
 	{
+		previousWeekIncome = grant;
+		const int totalBeforeThisWeek = totalScore.getTotal() - weekScore.getTotal();
 		if (government->isRelatedTo(player) == Organisation::Relation::Hostile ||
-		    totalScore.getTotal() < -2400)
+		    totalBeforeThisWeek < -2400)
 		{
+			// Funding stops for good, and this week's grant is taken back
 			fundingTerminated = true;
+			player->balance -= grant;
 			player->income = 0;
+			fundingAdjustment = 0;
+			fundingCut = false;
 		}
 		else
 		{
-			int income = player->income;
-			previousWeekIncome = player->income;
+			const int modifier = calculateFundingModifier();
+			fundingAdjustment = (modifier == 0) ? 0 : grant / modifier;
+			int newGrant = grant + fundingAdjustment;
 
-			// Reduce this week's income if government doesn't have enough funds
+			// The government pays at most half its balance
 			const int availableGovFunds = government->balance / 2;
-			if (availableGovFunds < income)
+			fundingCut = newGrant > availableGovFunds;
+			if (fundingCut)
 			{
-				income = (availableGovFunds < 0) ? 0 : availableGovFunds;
+				newGrant = std::max(availableGovFunds, 0);
 			}
-
-			// Actual money transfer
-			player->balance += income;
-			government->balance -= income;
-
-			const int fundingModifier = calculateFundingModifier();
-			if (fundingModifier != 0)
+			if (availableGovFunds <= 0)
 			{
-				player->income += player->income / fundingModifier;
+				fundingAdjustment = 0;
 			}
+			government->balance -= newGrant;
+			player->income = newGrant;
 		}
 	}
 
@@ -1644,7 +1660,11 @@ void GameState::weeklyPlayerUpdate()
 	{
 		for (const auto &f : b.second->facilities)
 		{
-			basesCosts += f->type->weeklyCost;
+			// Facilities under construction cost nothing (doc/weekly-funding-spec.md)
+			if (f->buildTime == 0)
+			{
+				basesCosts += f->type->weeklyCost;
+			}
 		}
 	}
 	player->balance = player->balance - totalSalary - basesCosts;
