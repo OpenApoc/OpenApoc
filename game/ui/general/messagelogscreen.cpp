@@ -1,5 +1,6 @@
 #include "game/ui/general/messagelogscreen.h"
 #include "forms/form.h"
+#include "forms/graphic.h"
 #include "forms/graphicbutton.h"
 #include "forms/label.h"
 #include "forms/listbox.h"
@@ -32,6 +33,9 @@ MessageLogScreen::MessageLogScreen(sp<GameState> state, CityView &cityView)
 MessageLogScreen::MessageLogScreen(sp<GameState> state, BattleView &battleView)
     : Stage(), menuform(ui().getForm("messagelog")), state(state)
 {
+	// The battle has its own picture (doc/front-end-art-spec.md 3)
+	menuform->findControlTyped<Graphic>("BACKGROUND")
+	    ->setImage(fw().data->loadImage("xcom3/tacdata/messaget.pcx"));
 	auto listbox = menuform->findControlTyped<ListBox>("LISTBOX_MESSAGES");
 	for (EventMessage message : state->messages)
 	{

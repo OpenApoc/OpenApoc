@@ -35,8 +35,8 @@ void LoadingScreen::begin()
 	if (!backgroundimage)
 	{
 		backgroundimage = fw().data->loadImage("ui/logo.png");
+		fw().displaySetIcon(std::dynamic_pointer_cast<RGBImage>(backgroundimage));
 	}
-	fw().displaySetIcon(std::dynamic_pointer_cast<RGBImage>(backgroundimage));
 	loadingimageangle = 0;
 	if (Options::asyncLoading.get() == false)
 	{

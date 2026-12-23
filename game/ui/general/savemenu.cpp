@@ -1,9 +1,11 @@
 #include "game/ui/general/savemenu.h"
 #include "forms/form.h"
+#include "forms/graphic.h"
 #include "forms/label.h"
 #include "forms/listbox.h"
 #include "forms/textedit.h"
 #include "forms/ui.h"
+#include "framework/data.h"
 #include "framework/event.h"
 #include "framework/framework.h"
 #include "framework/keycodes.h"
@@ -24,6 +26,12 @@
 
 namespace OpenApoc
 {
+
+namespace
+{
+// The original shows CAR.PCX while a saved game loads (doc/front-end-art-spec.md 1)
+sp<Image> loadingPicture() { return fw().data->loadImage("xcom3/ufodata/car.pcx"); }
+} // namespace
 const UString existingSaveItemId = "EXISTING_SAVE_SLOT";
 const UString newSaveItemId = "NEW_SAVE_SLOT";
 
@@ -32,6 +40,12 @@ SaveMenu::SaveMenu(SaveMenuAction saveMenuAction, sp<GameState> state)
       currentAction(saveMenuAction)
 {
 	activeTextEdit = nullptr;
+	// The battle has its own picture (doc/front-end-art-spec.md 3)
+	if (state && state->current_battle)
+	{
+		menuform->findControlTyped<Graphic>("BACKGROUND")
+		    ->setImage(fw().data->loadImage("xcom3/tacdata/savegame.pcx"));
+	}
 }
 
 SaveMenu::~SaveMenu() = default;
@@ -233,19 +247,20 @@ void SaveMenu::loadWithWarning(sp<Control> parent)
 				    auto state = mksp<GameState>();
 				    auto task = saveManager.loadGame(*slot, state);
 				    fw().stageQueueCommand(
-				        {StageCmd::Command::REPLACEALL,
-				         mksp<LoadingScreen>(nullptr, std::move(task),
-				                             [state]() -> sp<Stage>
-				                             {
-					                             if (state->current_battle)
-					                             {
-						                             return mksp<BattleView>(state);
-					                             }
-					                             else
-					                             {
-						                             return mksp<CityView>(state);
-					                             }
-				                             })});
+				        {StageCmd::Command::REPLACEALL, mksp<LoadingScreen>(
+				                                            nullptr, std::move(task),
+				                                            [state]() -> sp<Stage>
+				                                            {
+					                                            if (state->current_battle)
+					                                            {
+						                                            return mksp<BattleView>(state);
+					                                            }
+					                                            else
+					                                            {
+						                                            return mksp<CityView>(state);
+					                                            }
+				                                            },
+				                                            loadingPicture(), 1, false)});
 			    });
 			sp<MessageBox> messageBox = mksp<MessageBox>(
 			    MessageBox("Load game", "Unsaved progress will be lost. Continue?",
@@ -265,19 +280,21 @@ void SaveMenu::tryToLoadGame(sp<Control> slotControl)
 		{
 			auto state = mksp<GameState>();
 			auto task = saveManager.loadGame(*slot, state);
-			fw().stageQueueCommand({StageCmd::Command::REPLACEALL,
-			                        mksp<LoadingScreen>(nullptr, std::move(task),
-			                                            [state]() -> sp<Stage>
-			                                            {
-				                                            if (state->current_battle)
-				                                            {
-					                                            return mksp<BattleView>(state);
-				                                            }
-				                                            else
-				                                            {
-					                                            return mksp<CityView>(state);
-				                                            }
-			                                            })});
+			fw().stageQueueCommand(
+			    {StageCmd::Command::REPLACEALL, mksp<LoadingScreen>(
+			                                        nullptr, std::move(task),
+			                                        [state]() -> sp<Stage>
+			                                        {
+				                                        if (state->current_battle)
+				                                        {
+					                                        return mksp<BattleView>(state);
+				                                        }
+				                                        else
+				                                        {
+					                                        return mksp<CityView>(state);
+				                                        }
+			                                        },
+			                                        loadingPicture(), 1, false)});
 		}
 	}
 }

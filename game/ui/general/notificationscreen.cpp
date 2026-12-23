@@ -33,7 +33,7 @@ NotificationScreen::NotificationScreen(sp<GameState> state, CityView &cityView,
 
 NotificationScreen::NotificationScreen(sp<GameState> state, BattleView &battleView,
                                        const UString &message, GameEventType eventType)
-    : Stage(), menuform(ui().getForm("notification")), eventType(eventType), state(state)
+    : Stage(), menuform(ui().getForm("battle/notification")), eventType(eventType), state(state)
 {
 	menuform->findControlTyped<Label>("TEXT_NOTIFICATION")->setText(message);
 
