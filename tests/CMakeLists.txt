@@ -47,6 +47,17 @@ add_test(NAME ${TEST} COMMAND ${TEST}
 		${CMAKE_SOURCE_DIR}/data/mods/base/base_gamestate
 		--Framework.CD=${CD_PATH} --Framework.Data=${CMAKE_SOURCE_DIR}/data)
 
+# test_agent_building_membership requires args (same as test_serialize)
+set(TEST test_agent_building_membership)
+add_executable(${TEST} ${TEST}.cpp ${TEST_SUPPORT_SOURCES})
+target_link_libraries(${TEST} OpenApoc_Library OpenApoc_Framework
+		OpenApoc_GameState)
+target_compile_definitions(${TEST} PRIVATE -DUNIT_TEST)
+add_test(NAME ${TEST} COMMAND ${TEST}
+		${CMAKE_SOURCE_DIR}/data/mods/base/data/submods/org.openapoc.base/difficulty0
+		${CMAKE_SOURCE_DIR}/data/mods/base/base_gamestate
+		--Framework.CD=${CD_PATH} --Framework.Data=${CMAKE_SOURCE_DIR}/data)
+
 # test_gravlift_lof and test_gravlift_ai_battle are manual investigation
 # harnesses that boot a real battle in one of the base game's grav-lift tilesets
 # to exercise the real voxel/AI code paths, which needs the fully extracted

@@ -346,6 +346,11 @@ void Agent::enterBuilding(GameState &state, StateRef<Building> b)
 		currentVehicle->currentAgents.erase({&state, shared_from_this()});
 		currentVehicle = nullptr;
 	}
+	// Agents can arrive straight from another building, for example by teleporting
+	if (currentBuilding)
+	{
+		currentBuilding->currentAgents.erase({&state, shared_from_this()});
+	}
 	currentBuilding = b;
 	currentBuilding->currentAgents.insert({&state, shared_from_this()});
 	position = (Vec3<float>)b->crewQuarters + Vec3<float>{0.5f, 0.5f, 0.5f};

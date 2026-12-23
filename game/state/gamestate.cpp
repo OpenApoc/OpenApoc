@@ -253,6 +253,24 @@ void GameState::initState()
 		this->weekly_rating_rules = {{-1600, -4}, {-800, -5}, {-400, -10}, {0, -15},  {12800, 4},
 		                             {6400, 5},   {3200, 8},  {1600, 12},  {800, 16}, {400, 20}};
 	}
+	// Older savegames can have buildings listing agents that already left, or even died since
+	for (auto &b : this->buildings)
+	{
+		auto &listed = b.second->currentAgents;
+		for (auto it = listed.begin(); it != listed.end();)
+		{
+			const auto agent = this->agents.find(it->id);
+			if (agent == this->agents.end() || agent->second->currentBuilding.id != b.first)
+			{
+				LogWarning("Removing stale agent {0} from building {1}", it->id, b.first);
+				it = listed.erase(it);
+			}
+			else
+			{
+				++it;
+			}
+		}
+	}
 
 	if (newGame)
 	{
