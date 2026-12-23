@@ -1,5 +1,6 @@
 #pragma once
 
+#include "framework/jukebox.h"
 #include "game/state/city/economyinfo.h"
 #include "game/state/city/research.h"
 #include "game/state/city/startingbaselayout.h"
@@ -271,6 +272,11 @@ class GameState : public std::enable_shared_from_this<GameState>
 	void updateEndOfHour();
 	void updateEndOfDay();
 	void updateEndOfWeek(bool gameStart);
+
+	// The original's city music: the alien group in the alien dimension, otherwise by the alien
+	// UFOs in the human city: none the calm group, 1 to 5 the tense one, more the action one
+	// (doc/music-spec.md 1)
+	JukeBox::PlayList getCityMusic();
 	void updateUfoGrowth(bool gameStart);
 	void updateItemMarket();
 	void updateOrgFinances();
@@ -282,6 +288,9 @@ class GameState : public std::enable_shared_from_this<GameState>
 	// Following members are not serialized
 	bool newGame = false;
 	bool skipTurboCalculations = false;
+	// The original plays the alien group in place of the calm one from a visit to the alien
+	// dimension until its city program restarts, after a battle or a load (doc/music-spec.md 1)
+	bool alienMusicHeld = false;
 
 	// Loads all mods set in the options - note this likely requires the mod data directories to
 	// already be added to the filesystem

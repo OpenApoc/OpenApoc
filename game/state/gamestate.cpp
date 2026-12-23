@@ -2024,4 +2024,27 @@ bool GameState::appendGameState(const UString &gamestatePath)
 	auto systemPath = fw().data->fs.resolvePath(gamestatePath);
 	return this->loadGame(systemPath);
 }
+JukeBox::PlayList GameState::getCityMusic()
+{
+	if (current_city.id == "CITYMAP_ALIEN")
+	{
+		alienMusicHeld = true;
+		return JukeBox::PlayList::Alien;
+	}
+	int ufos = 0;
+	for (auto &v : vehicles)
+	{
+		if (v.second->owner == getAliens() && v.second->city.id == "CITYMAP_HUMAN" &&
+		    !v.second->isDead())
+		{
+			ufos++;
+		}
+	}
+	if (ufos == 0)
+	{
+		return alienMusicHeld ? JukeBox::PlayList::Alien : JukeBox::PlayList::City;
+	}
+	return ufos <= 5 ? JukeBox::PlayList::Tactical : JukeBox::PlayList::Action;
+}
+
 }; // namespace OpenApoc

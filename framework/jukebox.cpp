@@ -1,5 +1,6 @@
 #include "framework/jukebox.h"
 #include "dependencies/pugixml/src/pugixml.hpp"
+#include "framework/configfile.h"
 #include "framework/data.h"
 #include "framework/framework.h"
 #include "framework/logger.h"
@@ -8,11 +9,35 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <map>
+#include <mutex>
 
 namespace OpenApoc
 {
 namespace
 {
+
+// The original's group numbers: a higher group cuts the playing track (doc/music-spec.md 1)
+int groupOf(JukeBox::PlayList list)
+{
+	switch (list)
+	{
+		case JukeBox::PlayList::City:
+			return 1;
+		case JukeBox::PlayList::Tactical:
+			return 2;
+		case JukeBox::PlayList::Action:
+			return 3;
+		case JukeBox::PlayList::Alien:
+			return 4;
+		default:
+			return 0;
+	}
+}
+
+// A lower group waits until the playing track has streamed more than 50 buffers of 48 KB:
+// about 28 seconds of 22050 Hz 16-bit stereo (doc/music-spec.md 1)
+constexpr auto LOWER_GROUP_DELAY = std::chrono::seconds(28);
 
 class JukeBoxImpl : public JukeBox
 {
@@ -25,6 +50,85 @@ class JukeBoxImpl : public JukeBox
 	bool playlistsLoaded = false;
 
 	std::map<PlayList, std::vector<UString>> playlists;
+
+	// The group asked for, the original's track choice, when the playing track started and the
+	// Action music option as last seen. The backend calls groupTrackEnded from its own thread,
+	// holding its lock, so this lock is never held while calling the backend.
+	std::recursive_mutex groupLock;
+	PlayList wanted = PlayList::None;
+	MusicPicker picker;
+	std::chrono::steady_clock::time_point trackStarted;
+	bool actionMusic = true;
+
+	// Picks and loads the next track of a group; call with groupLock held
+	sp<MusicTrack> nextGroupTrack(PlayList group)
+	{
+		auto &names = playlists[group];
+		if (names.empty())
+		{
+			LogWarning("No tracks in music group {0}", groupOf(group));
+			return nullptr;
+		}
+		auto index = picker.next(group, rng);
+		if (index < 0 || index >= (int)names.size())
+		{
+			index = randBoundsExclusive(rng, 0, (int)names.size());
+		}
+		auto track = fw.data->loadMusic(names[index]);
+		if (!track)
+		{
+			LogError("Failed to load music track \"{0}\"", names[index]);
+		}
+		trackStarted = std::chrono::steady_clock::now();
+		return track;
+	}
+
+	// Cuts the playing track and starts one of a group
+	void startGroup(PlayList group)
+	{
+		sp<MusicTrack> track;
+		{
+			std::lock_guard<std::recursive_mutex> l(groupLock);
+			this->list = group;
+			this->wanted = group;
+			track = nextGroupTrack(group);
+		}
+		if (!track)
+		{
+			return;
+		}
+		this->fw.soundBackend->setTrack(track);
+		this->fw.soundBackend->playMusic(groupTrackEnded, this);
+	}
+
+	// At a track's end the next one comes from the group then asked for
+	static void groupTrackEnded(void *data)
+	{
+		JukeBoxImpl *jukebox = static_cast<JukeBoxImpl *>(data);
+		sp<MusicTrack> track;
+		{
+			std::lock_guard<std::recursive_mutex> l(jukebox->groupLock);
+			if (jukebox->wanted == PlayList::None)
+			{
+				return;
+			}
+			jukebox->list = jukebox->wanted;
+			track = jukebox->nextGroupTrack(jukebox->wanted);
+		}
+		if (track)
+		{
+			jukebox->fw.soundBackend->setTrack(track);
+		}
+	}
+
+	PlayList withActionOption(PlayList group)
+	{
+		if (group == PlayList::Action && !config().getBool("Options.Misc.ActionMusic"))
+		{
+			return PlayList::Tactical;
+		}
+		return group;
+	}
 
   public:
 	JukeBoxImpl(Framework &fw) : fw(fw), position(0), mode(PlayMode::Shuffle), list(PlayList::None)
@@ -46,21 +150,59 @@ class JukeBoxImpl : public JukeBox
 			LogWarning("JukeBox::play() called without any playlists loaded");
 			return;
 		}
-		if (this->list == list)
-			return;
-		this->list = list;
-		if (this->list == PlayList::None)
+		if (list == PlayList::None)
 		{
 			this->stop();
+			return;
 		}
-		else
+		list = withActionOption(list);
 		{
-			this->play(playlists[list], mode);
+			std::lock_guard<std::recursive_mutex> l(groupLock);
+			this->actionMusic = config().getBool("Options.Misc.ActionMusic");
+			if (this->list == list)
+			{
+				this->wanted = list;
+				return;
+			}
 		}
+		startGroup(list);
+	}
+
+	void request(PlayList list) override
+	{
+		if (!playlistsLoaded || list == PlayList::None)
+		{
+			return;
+		}
+		auto option = config().getBool("Options.Misc.ActionMusic");
+		list = withActionOption(list);
+		{
+			std::lock_guard<std::recursive_mutex> l(groupLock);
+			// Changing the option starts a new track at once
+			bool optionChanged = option != this->actionMusic;
+			this->actionMusic = option;
+			this->wanted = list;
+			if (!optionChanged && this->list == list)
+			{
+				return;
+			}
+			if (!optionChanged && this->list != PlayList::None &&
+			    groupOf(list) < groupOf(this->list) &&
+			    std::chrono::steady_clock::now() - trackStarted <= LOWER_GROUP_DELAY)
+			{
+				return;
+			}
+		}
+		startGroup(list);
 	}
 
 	void play(const std::vector<UString> &tracks, PlayMode mode) override
 	{
+		{
+			std::lock_guard<std::recursive_mutex> l(groupLock);
+			this->list = PlayList::None;
+			this->wanted = PlayList::None;
+		}
 		this->trackList.clear();
 		this->position = 0;
 		this->mode = mode;
@@ -112,7 +254,11 @@ class JukeBoxImpl : public JukeBox
 
 	void stop() override
 	{
-		this->list = PlayList::None;
+		{
+			std::lock_guard<std::recursive_mutex> l(groupLock);
+			this->list = PlayList::None;
+			this->wanted = PlayList::None;
+		}
 		fw.soundBackend->stopMusic();
 	}
 
@@ -171,6 +317,45 @@ class JukeBoxImpl : public JukeBox
 };
 
 } // namespace
+
+int MusicPicker::next(JukeBox::PlayList list, Xorshift128Plus<uint64_t> &rng)
+{
+	// Each group's tracks by the index rolled: the calm group plays AMBIENCE (0) or SILENCE (9),
+	// the tense one never UNSETTLE (9) and EVILNEAR (1) twice as often (doc/music-spec.md 2)
+	static const std::map<JukeBox::PlayList, std::vector<int>> rows = {
+	    {JukeBox::PlayList::City, {0, 0, 0, 0, 0, 0, 9, 9, 9, 9}},
+	    {JukeBox::PlayList::Tactical, {1, 4, 0, 3, 2, 1, 5, 6, 7, 8}},
+	    {JukeBox::PlayList::Action, {0, 1, 2, 3, 4, 5, 6, 7}},
+	    {JukeBox::PlayList::Alien, {0, 1, 2, 3, 4}}};
+	// One calm pick in five after a normal one: BODYBAG, MOODY, CREEPY or DANGER
+	static const std::vector<int> calmExtras = {2, 2, 2, 2, 2, 7, 7, 7, 7, 7, 3, 3, 3, 3, 3, 4, 4};
+
+	auto row = rows.find(list);
+	if (row == rows.end())
+	{
+		return -1;
+	}
+	if (list == JukeBox::PlayList::City && !lastWasExtra && randBoundsInclusive(rng, 0, 4) == 0)
+	{
+		lastWasExtra = true;
+		lastList = JukeBox::PlayList::None;
+		return calmExtras[randBoundsExclusive(rng, 0, (int)calmExtras.size())];
+	}
+	lastWasExtra = false;
+	auto &tracks = row->second;
+	int track = tracks[randBoundsExclusive(rng, 0, (int)tracks.size())];
+	// The same group as last time rolls again, up to 100 times, to avoid the same track
+	if (list == lastList)
+	{
+		for (int roll = 1; roll < 100 && track == lastTrack; roll++)
+		{
+			track = tracks[randBoundsExclusive(rng, 0, (int)tracks.size())];
+		}
+	}
+	lastList = list;
+	lastTrack = track;
+	return track;
+}
 
 up<JukeBox> createJukebox(Framework &fw) { return mkup<JukeBoxImpl>(fw); }
 } // namespace OpenApoc
