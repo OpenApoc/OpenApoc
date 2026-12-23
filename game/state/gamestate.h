@@ -268,8 +268,17 @@ class GameState : public std::enable_shared_from_this<GameState>
 
 	void updateEndOfSecond();
 	void updateEndOfFiveMinutes();
+	void updateDiplomacyCheck();
+	// The organisation the next hourly diplomacy check looks at
+	unsigned diplomacyCheckIndex = 0;
 	void updateEndOfHour();
 	void updateEndOfDay();
+	void updateApplicants();
+	void addApplicant(const UString &typeId, const UString &orgId);
+	// The agent and scientist types X-COM recruits
+	static bool isApplicantType(const StateRef<AgentType> &type);
+	// The items that come on the market this week
+	std::vector<UString> getMarketAnnouncement();
 	void updateEndOfWeek(bool gameStart);
 	void updateUfoGrowth(bool gameStart);
 	void updateItemMarket();

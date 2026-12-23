@@ -16,7 +16,10 @@ class EconomyInfo
 	int currentStock = 0;
 	int lastStock = 0;
 
-	// Returns if new item
-	bool update(GameState &state, bool xcom);
+	// The original's weekly restock and price change (doc/recruits-market-spec.md 2)
+	void update(GameState &state);
+	void restock(GameState &state);
+	// New game: base price, no stock, one restock
+	void reset(GameState &state);
 };
 } // namespace OpenApoc

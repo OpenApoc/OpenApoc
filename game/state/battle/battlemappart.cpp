@@ -21,6 +21,10 @@ namespace OpenApoc
 
 void BattleMapPart::die(GameState &state, bool explosive, bool violently)
 {
+	if (state.current_battle)
+	{
+		state.current_battle->mapPartsDamaged++;
+	}
 	if (violently)
 	{
 		if (type->explosion_power > 0)
