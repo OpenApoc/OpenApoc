@@ -270,6 +270,17 @@ StartingBasePlan placedRooms(const GameState &state)
 	return plan;
 }
 
+// The first week's UFOs are made at game start, before any building has counted its tiles
+void checkFirstWeekUfos()
+{
+	auto state = prepare(0);
+	const auto aliens = state->getAliens();
+	const bool anyUfo =
+	    std::any_of(state->vehicles.begin(), state->vehicles.end(),
+	                [&aliens](const auto &entry) { return entry.second->owner == aliens; });
+	check(anyUfo, "No UFOs at game start");
+}
+
 void checkSiteData()
 {
 	auto state = prepare(0);
@@ -455,6 +466,7 @@ int main(int argc, char **argv)
 		      "New campaign options must default to off");
 		checkUnplaceable();
 		checkSiteData();
+		checkFirstWeekUfos();
 		for (int difficulty = 0; difficulty < 5; ++difficulty)
 		{
 			testDifficulty(difficulty);
