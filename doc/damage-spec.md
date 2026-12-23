@@ -1,7 +1,7 @@
 # Damage to battle units: behaviour of the original game
 
-Clean-room behaviour notes, written from analysis of the original executables. They contain no
-original code, decompiler output or disassembly; the raw analysis artifacts stay in the private
+Reverse-engineered behaviour notes, written from analysis of the original executables. They contain
+no original code, decompiler output or disassembly; the raw analysis artifacts stay in the private
 reverse-engineering workspace and must not be copied into OpenApoc.
 
 ## Source
@@ -60,20 +60,21 @@ In order, for a hit of D points of damage type T on body part P:
 ### Worked example: the first mission
 
 Megapol laser pod: damage 26, so a roll of 13..39. Megapol armour: body 45, helmet 44, legs 42,
-arms 38, damage modifier 100% for laser. The first hits on a part do nothing to the soldier, but
-each takes 0..2 points off that piece of armour (`D' x 3 / A`, about 1.7 on average at 45). The loss
-per hit grows as the armour wears, so after a few hits per part rolls start getting through, and
-repeated fire kills an armoured soldier. M4000 AP rounds (damage 21, roll 10..31) work the same way,
-more slowly.
+arms 38, damage modifier 100% for laser. The first hits on the body, helmet and legs do nothing
+to the soldier, but each takes 0..2 points off that piece of armour (`D' x 3 / A`, with integer
+division about 1.3 on average at 45). On the arms a top roll of 39 already gets 1 point through
+and takes 3 points off the armour. The loss per hit grows as the armour wears, so after a few
+hits per part rolls start getting through, and repeated fire kills an armoured soldier. M4000 AP
+rounds (damage 21, roll 10..31) work the same way, more slowly.
 
 ## Comparison with OpenApoc (`BattleUnit::applyDamage`)
 
 - **Fixed 2026-12-03 (armour wear).** OpenApoc took the armour value off the modified damage and
   returned when nothing got through, so armour only wore down on hits that penetrated, by
   `damage / 10 + 1`. A soldier in full Megapol armour was immune to the Megapol laser sniper gun
-  and the M4000 forever. Now worn armour loses `D' x 3 / A` on every hit (types that
-  `dealsArmorDamage()`), is destroyed when that loss reaches A, and the hit is checked against A as
-  it was before the hit.
+  and the M4000 forever, apart from the laser's top roll on the arms (1 point, which also wore the
+  arm armour). Now worn armour loses `D' x 3 / A` on every hit (types that `dealsArmorDamage()`),
+  is destroyed when that loss reaches A, and the hit is checked against A as it was before the hit.
 - **Own modifier after armour** (not fixed): OpenApoc does not apply the unit's own damage modifier
   to what gets through worn armour. For human agent types this is likely 100% (not checked).
 - **Natural armour does not wear** in OpenApoc (it is the agent type's value, `AgentType::armor`);
