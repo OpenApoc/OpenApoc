@@ -7,6 +7,7 @@
 #include "game/state/gamestate.h"
 #include "version.h"
 #include <algorithm>
+#include <cstdio>
 #include <sstream>
 
 // boost uuid for generating temporary identifier for new save
@@ -22,12 +23,51 @@ const UString saveFileExtension = ".save";
 
 SaveManager::SaveManager() : saveDirectory(Options::saveDirOption.get()) {}
 
+namespace
+{
+// Save names may contain any character the UI font can draw (e.g. Cyrillic). macOS and Linux file
+// names are UTF-8, so such names are used as they are. On Windows a narrow path (as used by
+// std::filesystem and miniz here) goes through the ANSI code page, so there every non-ASCII
+// character is written as "%XXXX" (its code point). Other characters outside the safe set are
+// escaped on every platform. '%' itself is never allowed in save names, so different names still
+// get different file names. The save list shows the name stored in the manifest, not the file name.
+UString saveFileNameFromName(const UString &name)
+{
+#ifdef _WIN32
+	constexpr bool keepNonAscii = false;
+#else
+	constexpr bool keepNonAscii = true;
+#endif
+	static const U32String safeCharacters =
+	    U"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789,. -_";
+	UString result;
+	for (const auto c : to_u32string(name))
+	{
+		if (safeCharacters.find(c) != U32String::npos)
+		{
+			result += static_cast<char>(c);
+		}
+		else if (keepNonAscii && c >= 0x80)
+		{
+			result += to_ustring(U32String(1, c));
+		}
+		else
+		{
+			char escaped[16];
+			std::snprintf(escaped, sizeof(escaped), "%%%04X", static_cast<unsigned int>(c));
+			result += escaped;
+		}
+	}
+	return result;
+}
+} // namespace
+
 UString SaveManager::createSavePath(const UString &name) const
 {
 	UString result;
 	result += saveDirectory;
 	result += "/";
-	result += name;
+	result += saveFileNameFromName(name);
 	result += saveFileExtension;
 	return result;
 }

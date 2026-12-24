@@ -200,6 +200,8 @@ void SaveMenu::beginEditing(sp<TextEdit> textEdit, sp<TextEdit> activeTextEdit)
 	textEdit->setVisible(true);
 	textEdit->setAllowedCharacters(
 	    "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789,. -_");
+	// Non-Latin letters (e.g. Cyrillic) are fine too: SaveManager escapes them in file names
+	textEdit->setAllowFontCharacters(true);
 	textEdit->setTextMaxSize(32);
 	auto listItem = textEdit->getParent();
 	if (listItem)

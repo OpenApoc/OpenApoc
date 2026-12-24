@@ -5,6 +5,7 @@
 
 #include <list>
 #include <map>
+#include <set>
 
 namespace OpenApoc
 {
@@ -20,12 +21,15 @@ class BitmapFont
 	int averagecharacterwidth;
 	int kerning;
 	std::map<char32_t, sp<PaletteImage>> fontbitmaps;
+	std::set<char32_t> missingGlyphs;
 	UString name;
 	sp<Palette> palette;
 
   public:
 	virtual ~BitmapFont();
 	virtual sp<PaletteImage> getGlyph(char32_t codepoint);
+	// True if the font has its own glyph for this character (missing glyphs are drawn as spaces)
+	bool hasGlyph(char32_t codepoint) const;
 	virtual sp<PaletteImage> getString(const UString &Text);
 	virtual int getFontWidth(const UString &Text);
 	virtual int getFontHeight() const;

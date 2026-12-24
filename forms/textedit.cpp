@@ -16,7 +16,7 @@ namespace OpenApoc
 
 TextEdit::TextEdit(const UString &Text, sp<BitmapFont> font)
     : Control(), caretDraw(false), caretTimer(0), text(to_u32string(Text)), cursor("*"), font(font),
-      editing(false), SelectionStart(Text.length()), TextHAlign(HorizontalAlignment::Left),
+      editing(false), SelectionStart(this->text.length()), TextHAlign(HorizontalAlignment::Left),
       TextVAlign(VerticalAlignment::Centre)
 {
 	isClickable = true;
@@ -154,12 +154,23 @@ void TextEdit::eventOccured(Event *e)
 					return;
 				}
 
-				U32String inputCharacter = to_u32string(e->forms().Input.Input);
-				if (allowedCharacters.empty() ||
-				    allowedCharacters.find(inputCharacter) != std::string::npos)
+				// One text input event may carry several characters (e.g. from an IME)
+				bool changed = false;
+				for (const auto c : to_u32string(e->forms().Input.Input))
 				{
-					text.insert(SelectionStart, inputCharacter);
-					SelectionStart += inputCharacter.length();
+					if (text.length() >= this->textMaxLength)
+					{
+						break;
+					}
+					if (isCharacterAllowed(c))
+					{
+						text.insert(SelectionStart, 1, c);
+						SelectionStart++;
+						changed = true;
+					}
+				}
+				if (changed)
+				{
 					raiseEvent(FormEventType::TextChanged);
 				}
 			}
@@ -242,6 +253,25 @@ void TextEdit::setAllowedCharacters(const UString &allowedCharacters)
 {
 	this->allowedCharacters = to_u32string(allowedCharacters);
 	this->setDirty();
+}
+
+void TextEdit::setAllowFontCharacters(bool allow)
+{
+	this->allowFontCharacters = allow;
+	this->setDirty();
+}
+
+bool TextEdit::isCharacterAllowed(char32_t c) const
+{
+	if (allowedCharacters.empty() && !allowFontCharacters)
+	{
+		return true;
+	}
+	if (allowedCharacters.find(c) != U32String::npos)
+	{
+		return true;
+	}
+	return allowFontCharacters && c >= 0x80 && font && font->hasGlyph(c);
 }
 
 void TextEdit::raiseEvent(FormEventType Type)
