@@ -123,6 +123,9 @@ class GameState : public std::enable_shared_from_this<GameState>
 	bool fundingTerminated = false;
 	bool firstDetection = false;
 	uint64_t nextInvasion = 0;
+	// Set by winning the Control Chamber: the next incursion is the aliens' all-out attack
+	// (doc/all-out-attack-spec.md)
+	bool alienAllOutAttack = false;
 
 	StateRefMap<AgentType> agent_types;
 	StateRefMap<AgentBodyType> agent_body_types;
@@ -243,6 +246,12 @@ class GameState : public std::enable_shared_from_this<GameState>
 
   public:
 	void invasion();
+	// Launches the all-out attack after the Control Chamber; false when it is called off
+	bool allOutAttack(StateRef<City> invadedCity, StateRef<City> invadingCity,
+	                  StateRef<Organisation> invadingOrg);
+	// An alien target building: from a random building of the city on, the first whose owner the
+	// aliens are not allied with and do not control and which still stands
+	StateRef<Building> alienTargetBuilding(const City &city);
 
 	// Returns true if we can go at max speed (IE push all update loops to 5 minute intervals -
 	// causes insta-completion of all routes etc.
