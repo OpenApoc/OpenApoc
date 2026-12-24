@@ -1190,7 +1190,7 @@ CityView::CityView(sp<GameState> state)
                    state->current_city->cityViewScreenCenter, *state),
       baseForm(ui().getForm("city/city")), overlayTab(ui().getForm("city/overlay")),
       debugOverlay(ui().getForm("city/debugoverlay_city")), updateSpeed(CityUpdateSpeed::Speed1),
-      lastSpeed(CityUpdateSpeed::Pause), state(state), followVehicle(false),
+      lastSpeed(CityUpdateSpeed::Pause), state(state), followVehicle(true),
       selectionState(CitySelectionState::Normal)
 {
 	weaponType.resize(3);
@@ -1230,6 +1230,8 @@ CityView::CityView(sp<GameState> state)
 		                  this->followVehicle =
 		                      std::dynamic_pointer_cast<CheckBox>(e->forms().RaisedBy)->isChecked();
 	                  });
+	// The original starts with the camera following the selected vehicle
+	this->baseForm->findControlTyped<CheckBox>("BUTTON_FOLLOW_VEHICLE")->setChecked(true);
 	this->baseForm->findControl("BUTTON_TOGGLE_STRATMAP")
 	    ->addCallback(FormEventType::CheckBoxChange,
 	                  [this](FormsEvent *e)
