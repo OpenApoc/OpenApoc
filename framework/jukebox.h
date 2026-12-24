@@ -30,11 +30,13 @@ class JukeBox
 	};
 	virtual ~JukeBox() = default;
 	// Starts a list at once. City, Tactical, Action and Alien are the original's music groups 1
-	// to 4: their tracks are picked as the original picks them, and the mode does not apply.
+	// to 4: their tracks are picked as the original picks them and fade in, and the mode does
+	// not apply.
 	virtual void play(PlayList list, PlayMode mode = PlayMode::Shuffle) = 0;
 	// Asks for a group as the original's music service does, every frame (doc/music-spec.md 1):
-	// a higher group cuts the playing track at once; a lower one waits until the track has played
-	// about 28 seconds, or ends. With the Action music option off, Action plays as Tactical.
+	// for a higher group the playing track fades out at once, then a track of the group fades
+	// in; a lower one waits until the track has played about 28 seconds, or ends. With the Action
+	// music option off, Action plays as Tactical.
 	virtual void request(PlayList list) = 0;
 	virtual void play(const std::vector<UString> &tracks, PlayMode mode = PlayMode::Shuffle) = 0;
 	virtual void stop() = 0;

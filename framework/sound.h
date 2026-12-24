@@ -5,6 +5,7 @@
 #include "library/strings.h"
 #include "library/vec.h"
 #include <functional>
+#include <tuple>
 
 namespace OpenApoc
 {
@@ -95,6 +96,20 @@ class SoundBackend
 	virtual void stopMusic() = 0;
 
 	virtual void setTrack(sp<MusicTrack> track) = 0;
+
+	/* Music fades: the music's volume, as a part of full scale, moves by gainPerSecond each
+	 * second between silence and its set volume. fadeMusicIn starts from silence (at a rate of 0,
+	 * the set volume at once); fadeMusicOut calls onSilent once when silence is reached, from a
+	 * worker thread. A backend without fades calls onSilent at once. */
+	virtual void fadeMusicIn(float gainPerSecond) { std::ignore = gainPerSecond; }
+	virtual void fadeMusicOut(float gainPerSecond, std::function<void()> onSilent)
+	{
+		std::ignore = gainPerSecond;
+		if (onSilent)
+		{
+			onSilent();
+		}
+	}
 
 	virtual void setConcurrentSamples(int count) { this->concurrent_samples = count; }
 

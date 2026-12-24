@@ -34,17 +34,35 @@ track n of the group.
 
 **Changing group** (`0xB5FD0` city, `0xAFDF0` battle):
 
-- A higher group than the one playing cuts the track at once (with a fade).
+- A higher group than the one playing starts a change at once.
 - A lower group waits until the playing track has streamed more than 50 buffers of 48 KB, about
   28 seconds of 22050 Hz 16-bit stereo, or until it ends.
-- When a track ends, the next one comes from the group then wanted.
+- A change fades the playing track out; then a track of the group wanted by then is picked and
+  fades in. While the track fades out, no other change starts.
+- When a track ends, or after the Action music option changes, the next track comes at once from
+  the group then wanted, and fades in.
+
+**Fades** (`0xB7190` starts one, `0xB7070` moves it on; the music service calls it once per pass):
+
+- The music's volume runs from 0 to V = 32767 x music volume / 1000 x master volume / 1000 (the
+  options screen's sliders).
+- A fade moves the volume by 2000 x g each pass, g being the group the change is for: down to 0
+  for a fade out, up from 0 to V for a fade in. So a fade at a lower volume is shorter.
+- Both programs run their main loop at most once per tick of the BIOS clock (interrupt 1Ah, 18.2
+  ticks a second): the city program waits for the next tick at the end of each pass (`0x10940`),
+  the battle program likewise, except during the player's own turn in turn-based play (`0x11904`).
+  At full volume and full speed a fade takes 17 passes for group 1 (0.93 s), 9 for group 2
+  (0.49 s), 6 for group 3 (0.33 s) and 5 for group 4 (0.27 s).
+- Before a battle the city program starts a fade out of 4000 a pass (`0xACD29`), runs the music
+  service once and shows "Loading": the music in effect stops.
 
 **OpenApoc with this change:** `JukeBox::request` follows these rules, with the 28 seconds measured
 on the clock from the track's start; `GameState::getCityMusic` and `BattleView::update` choose the
-group. The main menu and each screen's start still choose a group at once. Not done: the fades
-(their length unit was not resolved). **OpenApoc before:** the city always played group 1 (group 4
-in the alien dimension), the battle always group 2, group 3 never played and the Action music option
-was saved but never read.
+group. The fades are kept in the sound backend (`SoundBackend::fadeMusicIn` and `fadeMusicOut`), at
+the original's full-speed rate: 2000 x g / 32767 x 18.2 of full volume a second. The main menu and
+each screen's start choose a group at once, and its track fades in. **OpenApoc before:** the city
+always played group 1 (group 4 in the alien dimension), the battle always group 2, group 3 never
+played, the Action music option was saved but never read, and there were no fades.
 
 ## 2. Track choice
 
@@ -68,5 +86,5 @@ Each group has a row of 10 entries at `0x131C0C`; a pick rolls an index from 0 t
 **OpenApoc with this change:** `MusicPicker` makes the same choice. **OpenApoc before:** each
 playlist was shuffled.
 
-Confidence: high for the tables, the group rules and the cut-or-wait rule. Open: the fade length
-unit.
+Confidence: high for the tables, the group rules, the cut-or-wait rule and the fades. The fade
+times assume the original at full speed: on a slow machine a pass takes longer than a BIOS tick.

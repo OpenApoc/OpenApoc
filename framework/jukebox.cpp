@@ -39,6 +39,13 @@ int groupOf(JukeBox::PlayList list)
 // about 28 seconds of 22050 Hz 16-bit stereo (doc/music-spec.md 1)
 constexpr auto LOWER_GROUP_DELAY = std::chrono::seconds(28);
 
+// Each pass of the original's main loop, at most 18.2 a second (the BIOS clock), moves the music's
+// volume by 2000 x the group, of a full 32767, when it fades (doc/music-spec.md 1)
+float fadeRate(JukeBox::PlayList group)
+{
+	return groupOf(group) * 2000.0f / 32767.0f * 1193182.0f / 65536.0f;
+}
+
 class JukeBoxImpl : public JukeBox
 {
 	Framework &fw;
@@ -59,6 +66,9 @@ class JukeBoxImpl : public JukeBox
 	MusicPicker picker;
 	std::chrono::steady_clock::time_point trackStarted;
 	bool actionMusic = true;
+	// A fade out before a change of group; a newer start or fade makes an older one's end void
+	bool fadingOut = false;
+	unsigned int fadeGeneration = 0;
 
 	// Picks and loads the next track of a group; call with groupLock held
 	sp<MusicTrack> nextGroupTrack(PlayList group)
@@ -83,7 +93,7 @@ class JukeBoxImpl : public JukeBox
 		return track;
 	}
 
-	// Cuts the playing track and starts one of a group
+	// Cuts the playing track and fades in one of a group
 	void startGroup(PlayList group)
 	{
 		sp<MusicTrack> track;
@@ -91,6 +101,8 @@ class JukeBoxImpl : public JukeBox
 			std::lock_guard<std::recursive_mutex> l(groupLock);
 			this->list = group;
 			this->wanted = group;
+			this->fadingOut = false;
+			this->fadeGeneration++;
 			track = nextGroupTrack(group);
 		}
 		if (!track)
@@ -98,26 +110,69 @@ class JukeBoxImpl : public JukeBox
 			return;
 		}
 		this->fw.soundBackend->setTrack(track);
+		this->fw.soundBackend->fadeMusicIn(fadeRate(group));
 		this->fw.soundBackend->playMusic(groupTrackEnded, this);
 	}
 
-	// At a track's end the next one comes from the group then asked for
+	// Fades the playing track out; then one of the group asked for by then fades in
+	void fadeToGroup(PlayList group)
+	{
+		unsigned int generation;
+		{
+			std::lock_guard<std::recursive_mutex> l(groupLock);
+			this->wanted = group;
+			this->fadingOut = true;
+			generation = ++this->fadeGeneration;
+		}
+		this->fw.soundBackend->fadeMusicOut(fadeRate(group),
+		                                    [this, generation]() { fadedOut(generation); });
+	}
+
+	void fadedOut(unsigned int generation)
+	{
+		sp<MusicTrack> track;
+		PlayList group;
+		{
+			std::lock_guard<std::recursive_mutex> l(groupLock);
+			if (generation != this->fadeGeneration || !this->fadingOut ||
+			    this->wanted == PlayList::None)
+			{
+				return;
+			}
+			this->fadingOut = false;
+			group = this->wanted;
+			this->list = group;
+			track = nextGroupTrack(group);
+		}
+		if (track)
+		{
+			this->fw.soundBackend->setTrack(track);
+			this->fw.soundBackend->fadeMusicIn(fadeRate(group));
+		}
+	}
+
+	// At a track's end the next one comes from the group then asked for, and fades in
 	static void groupTrackEnded(void *data)
 	{
 		JukeBoxImpl *jukebox = static_cast<JukeBoxImpl *>(data);
 		sp<MusicTrack> track;
+		PlayList group;
 		{
 			std::lock_guard<std::recursive_mutex> l(jukebox->groupLock);
 			if (jukebox->wanted == PlayList::None)
 			{
 				return;
 			}
-			jukebox->list = jukebox->wanted;
-			track = jukebox->nextGroupTrack(jukebox->wanted);
+			jukebox->fadingOut = false;
+			jukebox->fadeGeneration++;
+			group = jukebox->wanted;
+			jukebox->list = group;
+			track = jukebox->nextGroupTrack(group);
 		}
 		if (track)
 		{
 			jukebox->fw.soundBackend->setTrack(track);
+			jukebox->fw.soundBackend->fadeMusicIn(fadeRate(group));
 		}
 	}
 
@@ -176,13 +231,14 @@ class JukeBoxImpl : public JukeBox
 		}
 		auto option = config().getBool("Options.Misc.ActionMusic");
 		list = withActionOption(list);
+		bool cut;
 		{
 			std::lock_guard<std::recursive_mutex> l(groupLock);
-			// Changing the option starts a new track at once
+			// Changing the option starts a new track at once, even during a fade
 			bool optionChanged = option != this->actionMusic;
 			this->actionMusic = option;
 			this->wanted = list;
-			if (!optionChanged && this->list == list)
+			if (!optionChanged && (this->fadingOut || this->list == list))
 			{
 				return;
 			}
@@ -192,8 +248,16 @@ class JukeBoxImpl : public JukeBox
 			{
 				return;
 			}
+			cut = optionChanged || this->list == PlayList::None;
 		}
-		startGroup(list);
+		if (cut)
+		{
+			startGroup(list);
+		}
+		else
+		{
+			fadeToGroup(list);
+		}
 	}
 
 	void play(const std::vector<UString> &tracks, PlayMode mode) override
@@ -202,7 +266,10 @@ class JukeBoxImpl : public JukeBox
 			std::lock_guard<std::recursive_mutex> l(groupLock);
 			this->list = PlayList::None;
 			this->wanted = PlayList::None;
+			this->fadingOut = false;
+			this->fadeGeneration++;
 		}
+		this->fw.soundBackend->fadeMusicIn(0.0f);
 		this->trackList.clear();
 		this->position = 0;
 		this->mode = mode;
@@ -258,6 +325,8 @@ class JukeBoxImpl : public JukeBox
 			std::lock_guard<std::recursive_mutex> l(groupLock);
 			this->list = PlayList::None;
 			this->wanted = PlayList::None;
+			this->fadingOut = false;
+			this->fadeGeneration++;
 		}
 		fw.soundBackend->stopMusic();
 	}
