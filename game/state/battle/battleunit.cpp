@@ -2326,16 +2326,21 @@ void BattleUnit::updateRegen(GameState &state, unsigned int ticks)
 {
 	bool realTime = state.current_battle->mode == Battle::Mode::RealTime;
 
+	// Once the outcome of the battle is decided, the countdown to the end-of-mission message is
+	// running: nobody recovers from being stunned anymore, otherwise knocked out units could
+	// wake up and keep fighting during that delay
+	bool outcomeDecided = state.current_battle->missionEndTimer > 0;
+
 	regenTicksAccumulated += ticks;
 	while (regenTicksAccumulated >= TICKS_PER_SECOND)
 	{
 		regenTicksAccumulated -= TICKS_PER_SECOND;
 		// Stun removal
-		if (stunDamage > 0)
+		if (stunDamage > 0 && !outcomeDecided)
 		{
 			stunDamage--;
 		}
-		if (!isConscious() && !isUnconscious() && !isDead())
+		if (!outcomeDecided && !isConscious() && !isUnconscious() && !isDead())
 		{
 			tryToRiseUp(state);
 		}
