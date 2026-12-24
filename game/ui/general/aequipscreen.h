@@ -156,7 +156,7 @@ class AEquipScreen : public Stage
 	void render() override;
 	bool isTransition() override;
 
-	void handleItemPickup(Vec2<int> mousePos);
+	void handleItemPickup(Vec2<int> mousePos, bool doubleClick = false);
 	void handleItemPlacement(Vec2<int> mousePos);
 	void handleItemPlacement(bool toAgent);
 
