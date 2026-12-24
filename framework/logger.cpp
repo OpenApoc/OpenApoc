@@ -7,8 +7,6 @@
 namespace OpenApoc
 {
 
-static std::mutex loggerMutex;
-
 void defaultLogFunction(LogLevel level, UString prefix, const UString &text)
 {
 	UString levelPrefix;
@@ -36,12 +34,26 @@ void defaultLogFunction(LogLevel level, UString prefix, const UString &text)
 	std::cerr << levelPrefix << " " << prefix << " " << text << std::endl;
 }
 
-static LogFunction logFunction = defaultLogFunction;
+// Intentionally leaked: objects with static storage (e.g. cached images whose destructors
+// warn that the renderer is gone) may log while static destructors run at exit. A plain
+// static mutex can already be destroyed by then, and locking it throws "mutex lock failed".
+struct LoggerState
+{
+	std::mutex mutex;
+	LogFunction function = defaultLogFunction;
+};
+
+static LoggerState &getLoggerState()
+{
+	static auto *state = new LoggerState();
+	return *state;
+}
 
 void Log(LogLevel level, UString prefix, const UString &text)
 {
-	std::lock_guard<std::mutex> lock(loggerMutex);
-	logFunction(level, prefix, text);
+	auto &state = getLoggerState();
+	std::lock_guard<std::mutex> lock(state.mutex);
+	state.function(level, prefix, text);
 }
 
 void _logAssert(UString prefix, UString string, int line, UString file)
@@ -53,15 +65,17 @@ void _logAssert(UString prefix, UString string, int line, UString file)
 
 void setLogCallback(LogFunction function)
 {
-	std::lock_guard<std::mutex> lock(loggerMutex);
-	logFunction = function;
+	auto &state = getLoggerState();
+	std::lock_guard<std::mutex> lock(state.mutex);
+	state.function = function;
 }
 
 LogFunction getLogCallback()
 {
 
-	std::lock_guard<std::mutex> lock(loggerMutex);
-	return logFunction;
+	auto &state = getLoggerState();
+	std::lock_guard<std::mutex> lock(state.mutex);
+	return state.function;
 }
 
 }; // namespace OpenApoc
