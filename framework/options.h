@@ -75,6 +75,7 @@ extern ConfigOptionBool optionPauseOnAgentPsiControlled;
 extern ConfigOptionBool optionPauseOnAgentPsiOver;
 
 extern ConfigOptionBool optionDebugCommandsVisible;
+extern ConfigOptionBool optionBattleHostileCounter;
 extern ConfigOptionBool optionUFODamageModel;
 extern ConfigOptionBool optionInstantExplosionDamage;
 extern ConfigOptionBool optionGravliftSounds;

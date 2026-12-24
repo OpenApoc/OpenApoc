@@ -17,6 +17,7 @@
 #include "framework/framework.h"
 #include "framework/jukebox.h"
 #include "framework/keycodes.h"
+#include "framework/options.h"
 #include "framework/renderer.h"
 #include "framework/sound.h"
 #include "game/state/battle/battle.h"
@@ -32,6 +33,7 @@
 #include "game/state/rules/battle/battlemapparttype.h"
 #include "game/state/rules/battle/damage.h"
 #include "game/state/shared/aequipment.h"
+#include "game/state/shared/organisation.h"
 #include "game/state/shared/projectile.h"
 #include "game/state/tilemap/tileobject_battlehazard.h"
 #include "game/state/tilemap/tileobject_battlemappart.h"
@@ -1373,8 +1375,10 @@ void BattleView::render()
 		}
 	}
 	// Pause icon
+	int hostileCounterOffsetY = 0;
 	if (battle.mode == Battle::Mode::TurnBased)
 	{
+		hostileCounterOffsetY = pauseIcon->size.y;
 		int PAUSE_ICON_BLINK_TIME = 30;
 		pauseIconTimer++;
 		pauseIconTimer %= PAUSE_ICON_BLINK_TIME * 2;
@@ -1385,10 +1389,100 @@ void BattleView::render()
 		}
 	}
 
+	if (Options::optionBattleHostileCounter.get())
+	{
+		renderHostileCounter(hostileCounterOffsetY);
+	}
+
 	// If there's a modal dialog, darken the screen
 	if (fw().stageGetCurrent() != shared_from_this())
 	{
 		fw().renderer->drawFilledRect({0, 0}, fw().displayGetSize(), Colour{0, 0, 0, 128});
+	}
+}
+
+void BattleView::renderHostileCounter(int offsetY)
+{
+	int active = 0, unconscious = 0, killed = 0;
+	for (auto &u : battle.units)
+	{
+		auto &unit = *u.second;
+		if (unit.retreated || unit.owner == state->getCivilian() ||
+		    battle.currentPlayer->isRelatedTo(unit.owner) != Organisation::Relation::Hostile)
+		{
+			continue;
+		}
+		if (unit.isDead())
+		{
+			killed++;
+		}
+		else if (unit.isConscious())
+		{
+			active++;
+		}
+		else
+		{
+			unconscious++;
+		}
+	}
+	std::vector<std::pair<UString, UString>> rows = {
+	    {"Hostiles", ""},
+	    {"Active", format("{0}", active)},
+	    {"Unconscious", format("{0}", unconscious)},
+	    {"Killed", format("{0}", killed)},
+	};
+	if (battle.missionEndTimer > 0)
+	{
+		rows.emplace_back("Mission end",
+		                  format("{0}/{1}", battle.missionEndTimer, TICKS_END_MISSION));
+	}
+
+	auto font = ui().getFont("smallset");
+	auto getImage = [&](const UString &text)
+	{
+		auto &image = hostileCounterImages[text];
+		if (!image)
+		{
+			image = font->getString(text);
+		}
+		return image;
+	};
+
+	// Two columns: labels left-aligned, values right-aligned
+	const float padding = 4.0f, columnGap = 12.0f, rowHeight = font->getFontHeight() + 2.0f;
+	float labelWidth = 0.0f, valueWidth = 0.0f;
+	for (auto &row : rows)
+	{
+		labelWidth = std::max(labelWidth, (float)getImage(row.first)->size.x);
+		if (!row.second.empty())
+		{
+			valueWidth = std::max(valueWidth, (float)getImage(row.second)->size.x);
+		}
+	}
+	const Vec2<float> size{padding * 2 + labelWidth + columnGap + valueWidth,
+	                       padding * 2 + rowHeight * rows.size()};
+	const Vec2<float> topLeft{fw().displayGetSize().x - size.x - 2.0f, offsetY + 2.0f};
+	fw().renderer->drawFilledRect(topLeft, size, Colour{0, 0, 0, 160});
+	// Separator under the header row
+	fw().renderer->drawFilledRect(topLeft + Vec2<float>{padding, padding + rowHeight - 1.0f},
+	                              Vec2<float>{size.x - padding * 2, 1.0f},
+	                              Colour{255, 255, 255, 96});
+
+	auto y = topLeft.y + padding;
+	for (auto &row : rows)
+	{
+		fw().renderer->draw(getImage(row.first), {topLeft.x + padding, y});
+		if (!row.second.empty())
+		{
+			auto value = getImage(row.second);
+			fw().renderer->draw(value, {topLeft.x + size.x - padding - value->size.x, y});
+		}
+		y += rowHeight;
+	}
+	// The timer changes every tick: don't let the cache grow without bounds
+	if (hostileCounterImages.size() > 256)
+	{
+		hostileCounterImages.clear();
 	}
 }
 
