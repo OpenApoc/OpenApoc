@@ -5337,7 +5337,7 @@ void BattleUnit::setBodyState(GameState &state, BodyState bodyState)
 		         agent->type->id, (int)bodyState);
 		return;
 	}
-	bool roseUp = current_body_state == BodyState::Downed;
+	bool stanceChanged = current_body_state != bodyState;
 	current_body_state = bodyState;
 	target_body_state = bodyState;
 	body_animation_ticks_remaining = 0;
@@ -5379,10 +5379,11 @@ void BattleUnit::setBodyState(GameState &state, BodyState bodyState)
 		setPosition(state, position);
 		// Update vision since our head position may have changed
 		refreshUnitVision(state);
-		// If rose up - update vision for units that see this
-		if (roseUp)
+		// Our height changed, so other units may gain or lose sight of us
+		// (e.g. a prone Multiworm rearing up to attack from behind cover)
+		if (stanceChanged)
 		{
-			refreshUnitVisibilityAndVision(state);
+			refreshUnitVisibility(state);
 		}
 	}
 }
