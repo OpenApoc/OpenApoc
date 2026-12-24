@@ -1867,13 +1867,16 @@ void Vehicle::die(GameState &state, bool silent, StateRef<Vehicle> attacker)
 		carriedByVehicle.clear();
 	}
 	// Clear projectiles
-	for (auto &p : city->projectiles)
+	for (auto &c : state.cities)
 	{
-		if (p->trackedVehicle && p->trackedVehicle.id == id)
+		for (auto &p : c.second->projectiles)
 		{
-			p->turnRate = 0;
-			p->trackedVehicle.clear();
-			p->trackedObject = nullptr;
+			if (p->trackedVehicle.id == id)
+			{
+				p->turnRate = 0;
+				p->trackedVehicle.clear();
+				p->trackedObject = nullptr;
+			}
 		}
 	}
 	// Clear targets
