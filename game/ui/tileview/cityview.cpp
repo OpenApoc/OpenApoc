@@ -3437,7 +3437,7 @@ bool CityView::handleKeyDown(Event *e)
 		{
 			switch (e->keyboard().KeyCode)
 			{
-				case SDLK_r:
+				case SDLK_R:
 				{
 					if (modifierLShift)
 					{
@@ -3467,7 +3467,7 @@ bool CityView::handleKeyDown(Event *e)
 						return true;
 					}
 				}
-				case SDLK_x:
+				case SDLK_X:
 				{
 					LogWarning("Crashing!");
 					for (auto &v : state->vehicles)
@@ -3491,7 +3491,7 @@ bool CityView::handleKeyDown(Event *e)
 					}
 					return true;
 				}
-				case SDLK_u:
+				case SDLK_U:
 				{
 					LogWarning("Spawning crashed UFOs...");
 
@@ -3521,7 +3521,7 @@ bool CityView::handleKeyDown(Event *e)
 
 					return true;
 				}
-				case SDLK_a:
+				case SDLK_A:
 				{
 					LogWarning("All you ever want...");
 
@@ -3539,7 +3539,7 @@ bool CityView::handleKeyDown(Event *e)
 
 					return true;
 				}
-				case SDLK_b:
+				case SDLK_B:
 				{
 					LogWarning("Spawning base defense mission");
 					Vec3<float> pos = {state->current_base->building->bounds.p0.x - 1,
@@ -3565,7 +3565,7 @@ bool CityView::handleKeyDown(Event *e)
 
 					return true;
 				}
-				case SDLK_p:
+				case SDLK_P:
 				{
 					LogWarning("Moving portals...");
 					state->current_city->generatePortals(*state);
@@ -3600,7 +3600,7 @@ bool CityView::handleKeyDown(Event *e)
 				else
 					setUpdateSpeed(this->lastSpeed);
 				return true;
-			case SDLK_m:
+			case SDLK_M:
 				if (vanillaControls)
 				{
 					setSelectionState(CitySelectionState::ManualControl);
@@ -3608,7 +3608,7 @@ bool CityView::handleKeyDown(Event *e)
 				}
 				baseForm->findControl("BUTTON_SHOW_LOG")->click();
 				return true;
-			case SDLK_n:
+			case SDLK_N:
 				if (!vanillaControls)
 				{
 					setSelectionState(CitySelectionState::ManualControl);
@@ -3618,7 +3618,7 @@ bool CityView::handleKeyDown(Event *e)
 			case SDLK_HOME:
 				baseForm->findControl("BUTTON_ZOOM_EVENT")->click();
 				return true;
-			case SDLK_c:
+			case SDLK_C:
 				baseForm->findControl("BUTTON_FOLLOW_VEHICLE")->click();
 				return true;
 			case SDLK_0:

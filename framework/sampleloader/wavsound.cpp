@@ -4,7 +4,7 @@
 #include "framework/sampleloader_interface.h"
 #include "framework/sound.h"
 #include "library/sp.h"
-#include <SDL.h>
+#include <SDL3/SDL.h>
 #include <optional>
 
 namespace
@@ -16,9 +16,9 @@ static std::optional<AudioFormat::SampleFormat> sdlFormatToSampleFormat(SDL_Audi
 {
 	switch (format)
 	{
-		case AUDIO_S16LSB:
+		case SDL_AUDIO_S16LE:
 			return AudioFormat::SampleFormat::PCM_SINT16;
-		case AUDIO_U8:
+		case SDL_AUDIO_U8:
 			return AudioFormat::SampleFormat::PCM_UINT8;
 		default:
 			return {};
@@ -63,8 +63,7 @@ class WavSampleLoader : public SampleLoader
 		uint8_t *buf;
 		uint32_t bufSize;
 
-		const auto *returnedSpec = SDL_LoadWAV(fullPath.c_str(), &spec, &buf, &bufSize);
-		if (returnedSpec == nullptr)
+		if (!SDL_LoadWAV(fullPath.c_str(), &spec, &buf, &bufSize))
 		{
 			LogWarning("Failed to open WAV file at \"{0}\" - \"{1}\"", fullPath, SDL_GetError());
 			return nullptr;
@@ -74,7 +73,7 @@ class WavSampleLoader : public SampleLoader
 		{
 			LogWarning("Failed to open WAV file at \"{0}\" - only single channel samples supported",
 			           fullPath);
-			SDL_FreeWAV(buf);
+			SDL_free(buf);
 			return nullptr;
 		}
 
@@ -82,8 +81,8 @@ class WavSampleLoader : public SampleLoader
 		if (!format)
 		{
 			LogWarning("Failed to open WAV file at \"{0}\" - unsupported SDL format {1:08x}",
-			           fullPath, spec.format);
-			SDL_FreeWAV(buf);
+			           fullPath, static_cast<unsigned int>(spec.format));
+			SDL_free(buf);
 			return nullptr;
 		}
 
@@ -94,7 +93,7 @@ class WavSampleLoader : public SampleLoader
 		sample->data.reset(new uint8_t[bufSize]);
 		memcpy(sample->data.get(), buf, bufSize);
 
-		SDL_FreeWAV(buf);
+		SDL_free(buf);
 		return sample;
 	}
 };

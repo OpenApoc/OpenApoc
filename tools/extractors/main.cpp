@@ -7,7 +7,7 @@
 #include "game/state/rules/battle/battleunitimagepack.h"
 #include "library/strings_format.h"
 #include "tools/extractors/extractors.h"
-#include <SDL_main.h>
+#include <SDL3/SDL_main.h>
 #include <list>
 
 using namespace OpenApoc;

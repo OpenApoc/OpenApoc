@@ -123,12 +123,12 @@ void CityTileView::eventOccurred(Event *e)
 		{
 			switch (e->keyboard().KeyCode)
 			{
-				case SDLK_w:
+				case SDLK_W:
 				{
 					DEBUG_FORCE_ALIEN_DIMENSION = !DEBUG_FORCE_ALIEN_DIMENSION;
 					return;
 				}
-				case SDLK_t:
+				case SDLK_T:
 				{
 					DEBUG_SHOW_VEHICLE_TARGETS = !DEBUG_SHOW_VEHICLE_TARGETS;
 					return;

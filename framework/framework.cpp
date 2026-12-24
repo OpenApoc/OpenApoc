@@ -16,7 +16,7 @@
 #include "framework/stagestack.h"
 #include "library/sp.h"
 #include "library/xorshift.h"
-#include <SDL.h>
+#include <SDL3/SDL.h>
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -31,14 +31,12 @@
 #include <unistd.h>
 #endif
 
-// SDL_syswm includes windows.h on windows, which does all kinds of polluting
-// defines/namespace stuff, so try to avoid that
+#ifdef _WIN32
+// windows.h does all kinds of polluting defines/namespace stuff, so try to avoid that
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
-#include <SDL_syswm.h>
-
-// Windows isn't the only thing that pollutes stuff with #defines - X gets in on it too with 'None'
-#undef None
+#include <windows.h>
+#endif
 
 // Use physfs to get prefs dir
 #include <physfs.h>
@@ -124,7 +122,7 @@ Framework::Framework(const UString programName, bool createWindow)
 #ifdef __APPLE__
 	{
 		// FIXME: A hack to set the working directory to the Resources directory in the app bundle.
-		char *basePath = SDL_GetBasePath();
+		const char *basePath = SDL_GetBasePath();
 		// FIXME: How to check we're being run from the app bundle and not directly from the
 		// terminal? On my testing (macos 10.15.1 19B88) it seems to have a "/" working directory,
 		// which is unlikely in terminal use, so use that?
@@ -137,7 +135,6 @@ Framework::Framework(const UString programName, bool createWindow)
 		{
 			LogWarning("Leaving default working directory \"{0}\"", fs::current_path().string());
 		}
-		SDL_free(basePath);
 	}
 #endif
 
@@ -154,16 +151,16 @@ Framework::Framework(const UString programName, bool createWindow)
 	SDL_SetHint(SDL_HINT_ANDROID_SEPARATE_MOUSE_AND_TOUCH, "1");
 #endif
 	// Initialize subsystems separately?
-	if (SDL_Init(SDL_INIT_EVENTS | SDL_INIT_TIMER) < 0)
+	if (!SDL_Init(SDL_INIT_EVENTS))
 	{
-		LogError("Cannot init SDL2");
+		LogError("Cannot init SDL");
 		LogError("SDL error: {0}", SDL_GetError());
 		p->quitProgram = true;
 		return;
 	}
 	if (createWindow)
 	{
-		if (SDL_InitSubSystem(SDL_INIT_VIDEO) < 0)
+		if (!SDL_InitSubSystem(SDL_INIT_VIDEO))
 		{
 			LogError("Cannot init SDL_VIDEO - \"{0}\"", SDL_GetError());
 			p->quitProgram = true;
@@ -525,101 +522,107 @@ void Framework::translateSdlEvents()
 	bool touch_events_enabled = Options::optionEnableTouchEvents.get();
 
 	// FIXME: That's not the right way to figure out the primary finger!
-	int primaryFingerID = -1;
-	if (SDL_GetNumTouchDevices())
+	SDL_FingerID primaryFingerID = 0; // 0 is never a valid finger ID
+	int numTouchDevices = 0;
+	SDL_TouchID *touchDevices = SDL_GetTouchDevices(&numTouchDevices);
+	if (touchDevices && numTouchDevices > 0)
 	{
-		SDL_Finger *primaryFinger = SDL_GetTouchFinger(SDL_GetTouchDevice(0), 0);
-		if (primaryFinger)
+		int numFingers = 0;
+		SDL_Finger **fingers = SDL_GetTouchFingers(touchDevices[0], &numFingers);
+		if (fingers && numFingers > 0)
 		{
-			primaryFingerID = primaryFinger->id;
+			primaryFingerID = fingers[0]->id;
 		}
+		SDL_free(fingers);
 	}
+	SDL_free(touchDevices);
 
 	while (SDL_PollEvent(&e))
 	{
 		switch (e.type)
 		{
-			case SDL_QUIT:
+			case SDL_EVENT_QUIT:
 				fwE = new DisplayEvent(EVENT_WINDOW_CLOSED);
 				pushEvent(up<Event>(fwE));
 				break;
-			case SDL_JOYDEVICEADDED:
-			case SDL_JOYDEVICEREMOVED:
+			case SDL_EVENT_JOYSTICK_ADDED:
+			case SDL_EVENT_JOYSTICK_REMOVED:
 				// FIXME: Do nothing?
 				break;
-			case SDL_KEYDOWN:
+			case SDL_EVENT_KEY_DOWN:
 				fwE = new KeyboardEvent(EVENT_KEY_DOWN);
-				fwE->keyboard().KeyCode = e.key.keysym.sym;
-				fwE->keyboard().ScanCode = e.key.keysym.scancode;
-				fwE->keyboard().Modifiers = e.key.keysym.mod;
+				fwE->keyboard().KeyCode = e.key.key;
+				fwE->keyboard().ScanCode = e.key.scancode;
+				fwE->keyboard().Modifiers = e.key.mod;
 				pushEvent(up<Event>(fwE));
 				break;
-			case SDL_KEYUP:
+			case SDL_EVENT_KEY_UP:
 				fwE = new KeyboardEvent(EVENT_KEY_UP);
-				fwE->keyboard().KeyCode = e.key.keysym.sym;
-				fwE->keyboard().ScanCode = e.key.keysym.scancode;
-				fwE->keyboard().Modifiers = e.key.keysym.mod;
+				fwE->keyboard().KeyCode = e.key.key;
+				fwE->keyboard().ScanCode = e.key.scancode;
+				fwE->keyboard().Modifiers = e.key.mod;
 				pushEvent(up<Event>(fwE));
 				break;
-			case SDL_TEXTINPUT:
+			case SDL_EVENT_TEXT_INPUT:
 				fwE = new TextEvent();
 				fwE->text().Input = e.text.text;
 				pushEvent(up<Event>(fwE));
 				break;
-			case SDL_TEXTEDITING:
+			case SDL_EVENT_TEXT_EDITING:
 				// FIXME: Do nothing?
 				break;
-			case SDL_MOUSEMOTION:
+			case SDL_EVENT_MOUSE_MOTION:
 				fwE = new MouseEvent(EVENT_MOUSE_MOVE);
-				fwE->mouse().X = coordWindowToDisplayX(e.motion.x);
-				fwE->mouse().Y = coordWindowToDisplayY(e.motion.y);
-				fwE->mouse().DeltaX = e.motion.xrel;
-				fwE->mouse().DeltaY = e.motion.yrel;
+				fwE->mouse().X = coordWindowToDisplayX(static_cast<int>(e.motion.x));
+				fwE->mouse().Y = coordWindowToDisplayY(static_cast<int>(e.motion.y));
+				fwE->mouse().DeltaX = static_cast<int>(e.motion.xrel);
+				fwE->mouse().DeltaY = static_cast<int>(e.motion.yrel);
 				fwE->mouse().WheelVertical = 0;   // These should be handled
 				fwE->mouse().WheelHorizontal = 0; // in a separate event
 				fwE->mouse().Button = e.motion.state;
 				pushEvent(up<Event>(fwE));
 				break;
-			case SDL_MOUSEWHEEL:
+			case SDL_EVENT_MOUSE_WHEEL:
 				// FIXME: Check these values for sanity
 				fwE = new MouseEvent(EVENT_MOUSE_SCROLL);
 				// Since I'm using some variables that are not used anywhere else,
 				// this code should be in its own small block.
 				{
-					int mx, my;
+					float mx, my;
 					fwE->mouse().Button = SDL_GetMouseState(&mx, &my);
-					fwE->mouse().X = coordWindowToDisplayX(mx);
-					fwE->mouse().Y = coordWindowToDisplayY(my);
+					fwE->mouse().X = coordWindowToDisplayX(static_cast<int>(mx));
+					fwE->mouse().Y = coordWindowToDisplayY(static_cast<int>(my));
 					fwE->mouse().DeltaX = 0; // FIXME: This might cause problems?
 					fwE->mouse().DeltaY = 0;
-					fwE->mouse().WheelVertical = e.wheel.y;
-					fwE->mouse().WheelHorizontal = e.wheel.x;
+					// Whole scroll "ticks", like SDL2 reported
+					fwE->mouse().WheelVertical = e.wheel.integer_y;
+					fwE->mouse().WheelHorizontal = e.wheel.integer_x;
 				}
 				pushEvent(up<Event>(fwE));
 				break;
-			case SDL_MOUSEBUTTONDOWN:
+			case SDL_EVENT_MOUSE_BUTTON_DOWN:
 				fwE = new MouseEvent(EVENT_MOUSE_DOWN);
-				fwE->mouse().X = coordWindowToDisplayX(e.button.x);
-				fwE->mouse().Y = coordWindowToDisplayY(e.button.y);
+				fwE->mouse().X = coordWindowToDisplayX(static_cast<int>(e.button.x));
+				fwE->mouse().Y = coordWindowToDisplayY(static_cast<int>(e.button.y));
 				fwE->mouse().DeltaX = 0; // FIXME: This might cause problems?
 				fwE->mouse().DeltaY = 0;
 				fwE->mouse().WheelVertical = 0;
 				fwE->mouse().WheelHorizontal = 0;
-				fwE->mouse().Button = SDL_BUTTON(e.button.button);
+				fwE->mouse().Button = SDL_BUTTON_MASK(e.button.button);
 				pushEvent(up<Event>(fwE));
 				break;
-			case SDL_MOUSEBUTTONUP:
+			case SDL_EVENT_MOUSE_BUTTON_UP:
 				fwE = new MouseEvent(EVENT_MOUSE_UP);
-				fwE->mouse().X = coordWindowToDisplayX(e.button.x);
-				fwE->mouse().Y = coordWindowToDisplayY(e.button.y);
+				fwE->mouse().X = coordWindowToDisplayX(static_cast<int>(e.button.x));
+				fwE->mouse().Y = coordWindowToDisplayY(static_cast<int>(e.button.y));
 				fwE->mouse().DeltaX = 0; // FIXME: This might cause problems?
 				fwE->mouse().DeltaY = 0;
 				fwE->mouse().WheelVertical = 0;
 				fwE->mouse().WheelHorizontal = 0;
-				fwE->mouse().Button = SDL_BUTTON(e.button.button);
+				fwE->mouse().Button = SDL_BUTTON_MASK(e.button.button);
 				pushEvent(up<Event>(fwE));
 				break;
-			case SDL_FINGERDOWN:
+			case SDL_EVENT_FINGER_DOWN:
 				if (!touch_events_enabled)
 					break;
 				fwE = new FingerEvent(EVENT_FINGER_DOWN);
@@ -627,13 +630,13 @@ void Framework::translateSdlEvents()
 				fwE->finger().Y = static_cast<int>(e.tfinger.y * displayGetHeight());
 				fwE->finger().DeltaX = static_cast<int>(e.tfinger.dx * displayGetWidth());
 				fwE->finger().DeltaY = static_cast<int>(e.tfinger.dy * displayGetHeight());
-				fwE->finger().Id = e.tfinger.fingerId;
+				fwE->finger().Id = static_cast<int>(e.tfinger.fingerID);
 				fwE->finger().IsPrimary =
-				    e.tfinger.fingerId == primaryFingerID; // FIXME: Try to remember the ID of
+				    e.tfinger.fingerID == primaryFingerID; // FIXME: Try to remember the ID of
 				                                           // the first touching finger!
 				pushEvent(up<Event>(fwE));
 				break;
-			case SDL_FINGERUP:
+			case SDL_EVENT_FINGER_UP:
 				if (!touch_events_enabled)
 					break;
 				fwE = new FingerEvent(EVENT_FINGER_UP);
@@ -641,13 +644,13 @@ void Framework::translateSdlEvents()
 				fwE->finger().Y = static_cast<int>(e.tfinger.y * displayGetHeight());
 				fwE->finger().DeltaX = static_cast<int>(e.tfinger.dx * displayGetWidth());
 				fwE->finger().DeltaY = static_cast<int>(e.tfinger.dy * displayGetHeight());
-				fwE->finger().Id = e.tfinger.fingerId;
+				fwE->finger().Id = static_cast<int>(e.tfinger.fingerID);
 				fwE->finger().IsPrimary =
-				    e.tfinger.fingerId == primaryFingerID; // FIXME: Try to remember the ID of
+				    e.tfinger.fingerID == primaryFingerID; // FIXME: Try to remember the ID of
 				                                           // the first touching finger!
 				pushEvent(up<Event>(fwE));
 				break;
-			case SDL_FINGERMOTION:
+			case SDL_EVENT_FINGER_MOTION:
 				if (!touch_events_enabled)
 					break;
 				fwE = new FingerEvent(EVENT_FINGER_MOVE);
@@ -655,61 +658,53 @@ void Framework::translateSdlEvents()
 				fwE->finger().Y = static_cast<int>(e.tfinger.y * displayGetHeight());
 				fwE->finger().DeltaX = static_cast<int>(e.tfinger.dx * displayGetWidth());
 				fwE->finger().DeltaY = static_cast<int>(e.tfinger.dy * displayGetHeight());
-				fwE->finger().Id = e.tfinger.fingerId;
+				fwE->finger().Id = static_cast<int>(e.tfinger.fingerID);
 				fwE->finger().IsPrimary =
-				    e.tfinger.fingerId == primaryFingerID; // FIXME: Try to remember the ID of
+				    e.tfinger.fingerID == primaryFingerID; // FIXME: Try to remember the ID of
 				                                           // the first touching finger!
 				pushEvent(up<Event>(fwE));
 				break;
-			case SDL_WINDOWEVENT:
-				// Window events get special treatment
-				switch (e.window.event)
-				{
-					case SDL_WINDOWEVENT_RESIZED:
-						// FIXME: Do we care about SDL_WINDOWEVENT_SIZE_CHANGED?
-						fwE = new DisplayEvent(EVENT_WINDOW_RESIZE);
-						fwE->display().X = 0;
-						fwE->display().Y = 0;
-						fwE->display().Width = e.window.data1;
-						fwE->display().Height = e.window.data2;
-						fwE->display().Active = true;
-						pushEvent(up<Event>(fwE));
-						break;
-					case SDL_WINDOWEVENT_HIDDEN:
-					case SDL_WINDOWEVENT_MINIMIZED:
-					case SDL_WINDOWEVENT_LEAVE:
-						// FIXME: Check if we should react this way for each of those events
-						// FIXME: Check if we're missing some of the events
-						fwE = new DisplayEvent(EVENT_WINDOW_DEACTIVATE);
-						fwE->display().X = 0;
-						fwE->display().Y = 0;
-						// FIXME: Is this even necessary?
-						SDL_GetWindowSize(p->window, &(fwE->display().Width),
-						                  &(fwE->display().Height));
-						fwE->display().Active = false;
-						pushEvent(up<Event>(fwE));
-						break;
-					case SDL_WINDOWEVENT_SHOWN:
-					case SDL_WINDOWEVENT_EXPOSED:
-					case SDL_WINDOWEVENT_RESTORED:
-					case SDL_WINDOWEVENT_ENTER:
-						// FIXME: Should we handle all these events as "aaand we're back"
-						// events?
-						fwE = new DisplayEvent(EVENT_WINDOW_ACTIVATE);
-						fwE->display().X = 0;
-						fwE->display().Y = 0;
-						// FIXME: Is this even necessary?
-						SDL_GetWindowSize(p->window, &(fwE->display().Width),
-						                  &(fwE->display().Height));
-						fwE->display().Active = false;
-						pushEvent(up<Event>(fwE));
-						break;
-					case SDL_WINDOWEVENT_CLOSE:
-						// Closing a window will be a "quit" event.
-						e.type = SDL_QUIT;
-						SDL_PushEvent(&e);
-						break;
-				}
+			case SDL_EVENT_WINDOW_RESIZED:
+				// FIXME: Do we care about SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED?
+				fwE = new DisplayEvent(EVENT_WINDOW_RESIZE);
+				fwE->display().X = 0;
+				fwE->display().Y = 0;
+				fwE->display().Width = e.window.data1;
+				fwE->display().Height = e.window.data2;
+				fwE->display().Active = true;
+				pushEvent(up<Event>(fwE));
+				break;
+			case SDL_EVENT_WINDOW_HIDDEN:
+			case SDL_EVENT_WINDOW_MINIMIZED:
+			case SDL_EVENT_WINDOW_MOUSE_LEAVE:
+				// FIXME: Check if we should react this way for each of those events
+				// FIXME: Check if we're missing some of the events
+				fwE = new DisplayEvent(EVENT_WINDOW_DEACTIVATE);
+				fwE->display().X = 0;
+				fwE->display().Y = 0;
+				// FIXME: Is this even necessary?
+				SDL_GetWindowSize(p->window, &(fwE->display().Width), &(fwE->display().Height));
+				fwE->display().Active = false;
+				pushEvent(up<Event>(fwE));
+				break;
+			case SDL_EVENT_WINDOW_SHOWN:
+			case SDL_EVENT_WINDOW_EXPOSED:
+			case SDL_EVENT_WINDOW_RESTORED:
+			case SDL_EVENT_WINDOW_MOUSE_ENTER:
+				// FIXME: Should we handle all these events as "aaand we're back"
+				// events?
+				fwE = new DisplayEvent(EVENT_WINDOW_ACTIVATE);
+				fwE->display().X = 0;
+				fwE->display().Y = 0;
+				// FIXME: Is this even necessary?
+				SDL_GetWindowSize(p->window, &(fwE->display().Width), &(fwE->display().Height));
+				fwE->display().Active = false;
+				pushEvent(up<Event>(fwE));
+				break;
+			case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
+				// Closing a window will be a "quit" event.
+				fwE = new DisplayEvent(EVENT_WINDOW_CLOSED);
+				pushEvent(up<Event>(fwE));
 				break;
 			default:
 				break;
@@ -756,7 +751,7 @@ void Framework::displayInitialise()
 		return;
 	}
 	LogInfo("Init display");
-	int display_flags = SDL_WINDOW_OPENGL;
+	SDL_WindowFlags display_flags = SDL_WINDOW_OPENGL;
 #ifdef OPENAPOC_GLES
 	SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
 #else
@@ -787,17 +782,22 @@ void Framework::displayInitialise()
 		mode = ScreenMode::Windowed;
 	}
 
-	if (mode == ScreenMode::FullScreen)
+	// Without a fullscreen display mode set, SDL3 fullscreen is borderless desktop fullscreen.
+	// Exclusive fullscreen sets a display mode once the window exists.
+	if (mode == ScreenMode::Borderless)
 		display_flags |= SDL_WINDOW_FULLSCREEN;
-	else if (mode == ScreenMode::Borderless)
-		display_flags |= SDL_WINDOW_FULLSCREEN_DESKTOP;
 
 	int displayNumber = Options::screenDisplayNumberOption.get();
-	if (displayNumber >= SDL_GetNumVideoDisplays())
+	int numDisplays = 0;
+	SDL_DisplayID *displays = SDL_GetDisplays(&numDisplays);
+	if (displayNumber < 0 || displayNumber >= numDisplays)
 	{
 		LogWarning("Requested display number ({0}) does not exist. Using display 0", displayNumber);
 		displayNumber = 0;
 	}
+	SDL_DisplayID displayID =
+	    (displays && numDisplays > 0) ? displays[displayNumber] : SDL_GetPrimaryDisplay();
+	SDL_free(displays);
 
 	int scrW = Options::screenWidthOption.get();
 	int scrH = Options::screenHeightOption.get();
@@ -809,14 +809,40 @@ void Framework::displayInitialise()
 		         scrW, scrH);
 	}
 
-	p->window =
-	    SDL_CreateWindow("OpenApoc", SDL_WINDOWPOS_UNDEFINED_DISPLAY(displayNumber),
-	                     SDL_WINDOWPOS_UNDEFINED_DISPLAY(displayNumber), scrW, scrH, display_flags);
+	SDL_PropertiesID windowProps = SDL_CreateProperties();
+	SDL_SetStringProperty(windowProps, SDL_PROP_WINDOW_CREATE_TITLE_STRING, "OpenApoc");
+	SDL_SetNumberProperty(windowProps, SDL_PROP_WINDOW_CREATE_X_NUMBER,
+	                      SDL_WINDOWPOS_UNDEFINED_DISPLAY(displayID));
+	SDL_SetNumberProperty(windowProps, SDL_PROP_WINDOW_CREATE_Y_NUMBER,
+	                      SDL_WINDOWPOS_UNDEFINED_DISPLAY(displayID));
+	SDL_SetNumberProperty(windowProps, SDL_PROP_WINDOW_CREATE_WIDTH_NUMBER, scrW);
+	SDL_SetNumberProperty(windowProps, SDL_PROP_WINDOW_CREATE_HEIGHT_NUMBER, scrH);
+	SDL_SetNumberProperty(windowProps, SDL_PROP_WINDOW_CREATE_FLAGS_NUMBER, display_flags);
+	p->window = SDL_CreateWindowWithProperties(windowProps);
+	SDL_DestroyProperties(windowProps);
 
 	if (!p->window)
 	{
 		LogError("Failed to create window \"{0}\"", SDL_GetError());
 		exit(1);
+	}
+
+	if (mode == ScreenMode::FullScreen)
+	{
+		SDL_DisplayMode fullscreenMode;
+		if (SDL_GetClosestFullscreenDisplayMode(displayID, scrW, scrH, 0.0f, false,
+		                                        &fullscreenMode))
+		{
+			SDL_SetWindowFullscreenMode(p->window, &fullscreenMode);
+		}
+		else
+		{
+			LogWarning("No fullscreen mode close to {{{0},{1}}}, using desktop fullscreen: {2}",
+			           scrW, scrH, SDL_GetError());
+		}
+		SDL_SetWindowFullscreen(p->window, true);
+		// Wait for the mode change so the window size read below is correct
+		SDL_SyncWindow(p->window);
 	}
 
 	p->context = SDL_GL_CreateContext(p->window);
@@ -865,7 +891,7 @@ void Framework::displayInitialise()
 	SDL_GL_GetAttribute(SDL_GL_ALPHA_SIZE, &bitsAlpha);
 	LogInfo("  RGBA bits: {0}-{1}-{2}-{3}", bitsRed, bitsGreen, bitsBlue, bitsAlpha);
 	SDL_GL_MakeCurrent(p->window, p->context); // for good measure?
-	SDL_ShowCursor(SDL_DISABLE);
+	SDL_HideCursor();
 
 	p->registeredRenderers["GLES_3_0"].reset(getGLES30RendererFactory());
 #ifndef __ANDROID__ // GL2 is not available on Android
@@ -951,7 +977,7 @@ void Framework::displayShutdown()
 	p->defaultSurface.reset();
 	renderer.reset();
 
-	SDL_GL_DeleteContext(p->context);
+	SDL_GL_DestroyContext(p->context);
 	SDL_DestroyWindow(p->window);
 }
 
@@ -1000,20 +1026,25 @@ void Framework::displaySetIcon(sp<RGBImage> image)
 		return;
 	}
 #ifdef _WIN32
-	SDL_SysWMinfo info;
-	SDL_VERSION(&info.version);
-	SDL_GetWindowWMInfo(p->window, &info);
 	HINSTANCE handle = GetModuleHandle(NULL);
 	HICON icon = LoadIcon(handle, L"ALLEGRO_ICON");
-	HWND hwnd = info.info.win.window;
+	HWND hwnd = static_cast<HWND>(SDL_GetPointerProperty(
+	    SDL_GetWindowProperties(p->window), SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr));
 	SetClassLongPtr(hwnd, GCLP_HICON, (LONG_PTR)icon);
 #else
 	RGBImageLock reader(image, ImageLockUse::Read);
 	// TODO: Should set the pixels instead of using a void*
-	SDL_Surface *surface = SDL_CreateRGBSurfaceFrom(reader.getData(), image->size.x, image->size.y,
-	                                                32, 0, 0xF000, 0x0F00, 0x00F0, 0x000F);
+	// RGBImage pixels are Colour {r, g, b, a} bytes
+	SDL_Surface *surface =
+	    SDL_CreateSurfaceFrom(image->size.x, image->size.y, SDL_PIXELFORMAT_RGBA32,
+	                          reader.getData(), image->size.x * sizeof(Colour));
+	if (!surface)
+	{
+		LogWarning("Failed to create window icon surface: {0}", SDL_GetError());
+		return;
+	}
 	SDL_SetWindowIcon(p->window, surface);
-	SDL_FreeSurface(surface);
+	SDL_DestroySurface(surface);
 #endif
 }
 
@@ -1079,9 +1110,9 @@ void Framework::stageQueueCommand(const StageCmd &cmd) { stageCommands.emplace_b
 
 ApocCursor &Framework::getCursor() { return *this->cursor; }
 
-void Framework::textStartInput() { SDL_StartTextInput(); }
+void Framework::textStartInput() { SDL_StartTextInput(p->window); }
 
-void Framework::textStopInput() { SDL_StopTextInput(); }
+void Framework::textStopInput() { SDL_StopTextInput(p->window); }
 
 void Framework::toolTipStartTimer(up<Event> e)
 {
@@ -1095,7 +1126,7 @@ void Framework::toolTipStartTimer(up<Event> e)
 	p->toolTipTimerEvent = std::move(e);
 	p->toolTipTimerId = SDL_AddTimer(
 	    delay,
-	    [](unsigned int interval, void *data) -> unsigned int
+	    [](void *data, SDL_TimerID, Uint32 interval) -> Uint32
 	    {
 		    fw().toolTipTimerCallback(interval, data);
 		    // remove this sdl timer
@@ -1132,8 +1163,8 @@ void Framework::showToolTip(sp<Image> image, const Vec2<int> &position)
 void Framework::setMouseGrab()
 {
 	auto mouseCapture = Options::mouseCaptureOption.get();
-	SDL_SetWindowMouseGrab(p->window, mouseCapture ? SDL_TRUE : SDL_FALSE);
-	SDL_SetRelativeMouseMode(mouseCapture ? SDL_TRUE : SDL_FALSE);
+	SDL_SetWindowMouseGrab(p->window, mouseCapture);
+	SDL_SetWindowRelativeMouseMode(p->window, mouseCapture);
 }
 
 UString Framework::textGetClipboard()
