@@ -24,7 +24,7 @@ The tick primes the explosive; the cross, or selecting another unit, cancels.
 
 ## What OpenApoc did differently
 
-- The real-time delay started at 0, showing "Activates now.", which the original offers
+- The real-time delay opened at 0, showing "Activates now.", which the original offers
   only in turn-based play; the real-time text lacked its closing full stop.
 - The range slider ran from 0 to 6 for every explosive and kept its last value; the text and
   the primed range were one step more than the slider value ((value + 1) x 1.5 m).
@@ -33,5 +33,7 @@ The tick primes the explosive; the cross, or selecting another unit, cancels.
   play was primed as a contact explosive: it went off where it landed instead of waiting for
   a unit to come in range.
 
-All three now follow the original. Not compared: the turn-based count of part-turns
-before an explosive activates.
+All three now follow the original, with one OpenApoc extra kept: in real time the delay
+slider still goes down to "Activates now.", so a unit can set off a charge it carries at once,
+but it opens at the original's quarter of a second. Not compared: the turn-based count of
+part-turns before an explosive activates.

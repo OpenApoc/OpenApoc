@@ -2681,10 +2681,14 @@ void BattleView::orderUse(bool right, bool automatic)
 					default:
 						range = false;
 				}
-				// In real time the original's delay starts at a quarter second: there is no
-				// "now" (`0x591F0`); the form sets that minimum without clamping the value
+				// In real time the delay opens at the original's quarter second (the form's
+				// minimum, `0x591F0`); OpenApoc also keeps "Activates now." below it, which the
+				// original offers only in turn-based play
 				auto delaySlider = activeTab->findControlTyped<ScrollBar>("DELAY_SLIDER");
-				delaySlider->setValue(delaySlider->getValue());
+				if (battle.mode == Battle::Mode::RealTime)
+				{
+					delaySlider->setMinimum(0);
+				}
 				// The original's range runs from 1 to the explosive's damage over its falloff
 				// and starts halfway, each time the panel opens (`0x591F0`)
 				if (range)
