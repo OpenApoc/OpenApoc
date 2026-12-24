@@ -173,21 +173,8 @@ void TileView::eventOccurred(Event *e)
 		// FIXME: Review this code for sanity
 		if (e->finger().IsPrimary)
 		{
-			Vec3<float> deltaPos(e->finger().DeltaX, e->finger().DeltaY, 0);
-			if (this->viewMode == TileViewMode::Isometric)
-			{
-				deltaPos.x /= isoTileSize.x;
-				deltaPos.y /= isoTileSize.y;
-				Vec3<float> isoDelta(deltaPos.x + deltaPos.y, deltaPos.y - deltaPos.x, 0);
-				deltaPos = isoDelta;
-			}
-			else
-			{
-				deltaPos.x /= stratTileSize.x;
-				deltaPos.y /= stratTileSize.y;
-			}
-			Vec3<float> newPos = this->centerPos - deltaPos;
-			this->setScreenCenterTile(newPos);
+			// The map follows the finger
+			moveViewByScreenDelta(-Vec2<float>{e->finger().DeltaX, e->finger().DeltaY});
 		}
 	}
 	else if (e->type() == EVENT_MOUSE_MOVE)
@@ -197,6 +184,24 @@ void TileView::eventOccurred(Event *e)
 		scrollUpM = autoScroll && e->mouse().Y < MOUSE_SCROLL_MARGIN;
 		scrollDownM = autoScroll && e->mouse().Y >= dpySize.y - MOUSE_SCROLL_MARGIN;
 	}
+}
+
+void TileView::moveViewByScreenDelta(Vec2<float> screenDelta)
+{
+	Vec3<float> deltaPos(screenDelta.x, screenDelta.y, 0);
+	if (this->viewMode == TileViewMode::Isometric)
+	{
+		deltaPos.x /= isoTileSize.x;
+		deltaPos.y /= isoTileSize.y;
+		Vec3<float> isoDelta(deltaPos.x + deltaPos.y, deltaPos.y - deltaPos.x, 0);
+		deltaPos = isoDelta;
+	}
+	else
+	{
+		deltaPos.x /= stratTileSize.x;
+		deltaPos.y /= stratTileSize.y;
+	}
+	this->setScreenCenterTile(this->centerPos + deltaPos);
 }
 
 bool TileView::isTransition() { return false; }

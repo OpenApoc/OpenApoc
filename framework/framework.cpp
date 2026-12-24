@@ -20,6 +20,7 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <cmath>
 #include <fstream>
 #include <list>
 #include <map>
@@ -56,6 +57,9 @@ UString Framework::getDataDir() const { return Options::dataPathOption.get(); }
 UString Framework::getCDPath() const { return Options::cdPathOption.get(); }
 
 Framework *Framework::instance = nullptr;
+// Wheel events this soon after a smooth one belong to the same smooth scroll (trackpad swipe)
+constexpr Uint32 SMOOTH_WHEEL_TIMEOUT_MS = 250;
+
 class FrameworkPrivate
 {
   private:
@@ -82,6 +86,9 @@ class FrameworkPrivate
 	up<ThreadPool> threadPool;
 
 	std::atomic<int> toolTipTimerId = 0;
+
+	// SDL_GetTicks() of the last smooth wheel event (0 = none yet)
+	Uint32 lastSmoothWheelTicks = 0;
 	up<Event> toolTipTimerEvent;
 	sp<Image> toolTipImage;
 	Vec2<int> toolTipPosition;
@@ -594,6 +601,32 @@ void Framework::translateSdlEvents()
 					fwE->mouse().DeltaY = 0;
 					fwE->mouse().WheelVertical = e.wheel.y;
 					fwE->mouse().WheelHorizontal = e.wheel.x;
+#if SDL_VERSION_ATLEAST(2, 0, 18)
+					fwE->mouse().WheelPreciseVertical = e.wheel.preciseY;
+					fwE->mouse().WheelPreciseHorizontal = e.wheel.preciseX;
+#else
+					fwE->mouse().WheelPreciseVertical = e.wheel.y;
+					fwE->mouse().WheelPreciseHorizontal = e.wheel.x;
+#endif
+					// SDL does not say which device scrolled. A notched mouse wheel moves in
+					// whole steps, a trackpad swipe sends a stream of fractional values. The
+					// stream may also contain whole values (and goes on with momentum after the
+					// fingers lift), so it stays smooth until it pauses.
+					{
+						const auto preciseX = fwE->mouse().WheelPreciseHorizontal;
+						const auto preciseY = fwE->mouse().WheelPreciseVertical;
+						const bool fractional =
+						    preciseX != std::trunc(preciseX) || preciseY != std::trunc(preciseY);
+						const auto now = SDL_GetTicks();
+						const bool inSmoothStream =
+						    p->lastSmoothWheelTicks != 0 &&
+						    now - p->lastSmoothWheelTicks < SMOOTH_WHEEL_TIMEOUT_MS;
+						fwE->mouse().WheelSmooth = fractional || inSmoothStream;
+						if (fwE->mouse().WheelSmooth)
+						{
+							p->lastSmoothWheelTicks = now;
+						}
+					}
 				}
 				pushEvent(up<Event>(fwE));
 				break;

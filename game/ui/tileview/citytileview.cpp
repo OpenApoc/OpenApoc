@@ -1,4 +1,5 @@
 #include "game/ui/tileview/citytileview.h"
+#include "framework/configfile.h"
 #include "framework/data.h"
 #include "framework/event.h"
 #include "framework/framework.h"
@@ -117,6 +118,17 @@ CityTileView::~CityTileView() = default;
 
 void CityTileView::eventOccurred(Event *e)
 {
+	// Mouse wheel / two-finger trackpad swipe scrolls the map. The system scroll direction
+	// preference (e.g. macOS "natural scrolling") is already applied to the wheel values.
+	if (e->type() == EVENT_MOUSE_SCROLL &&
+	    config().getBool("OpenApoc.NewFeature.CityscapeWheelScroll"))
+	{
+		// Screen pixels per wheel step
+		constexpr float wheelScrollDistance = 16.0f;
+		moveViewByScreenDelta({e->mouse().WheelPreciseHorizontal * wheelScrollDistance,
+		                       -e->mouse().WheelPreciseVertical * wheelScrollDistance});
+	}
+
 	if (e->type() == EVENT_KEY_DOWN)
 	{
 		if (debugHotkeyMode)

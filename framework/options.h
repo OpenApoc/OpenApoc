@@ -115,6 +115,8 @@ extern ConfigOptionBool optionSeedRng;
 extern ConfigOptionBool optionAutoReload;
 extern ConfigOptionBool optionLeftClickIcon;
 extern ConfigOptionBool optionBattlescapeVertScroll;
+extern ConfigOptionBool optionCityscapeWheelScroll;
+extern ConfigOptionBool optionBattlescapeTrackpadScroll;
 extern ConfigOptionBool optionSingleSquadSelect;
 extern ConfigOptionInt optionMaxTileRepair;
 extern ConfigOptionFloat optionSceneryRepairCostFactor;
