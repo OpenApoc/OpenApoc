@@ -6,6 +6,7 @@
 #include <SDL.h>
 #include <SDL_audio.h>
 #include <algorithm>
+#include <cmath>
 #include <functional>
 #include <list>
 #include <mutex>
@@ -125,6 +126,12 @@ class SDLRawBackend : public SoundBackend
 	std::queue<sp<MusicData>> music_queue;
 
 	std::shared_future<void> get_music_future;
+	// Music fade: a part of the set volume, its change in full-scale volume per second (rising
+	// when positive) and what to call when a fall reaches silence
+	float music_fade = 1.0f;
+	float music_fade_rate = 0.0f;
+	std::function<void()> music_faded_out;
+	std::shared_future<void> music_faded_out_future;
 
 	unsigned int music_queue_size;
 
@@ -186,6 +193,37 @@ class SDLRawBackend : public SoundBackend
 		}
 	}
 
+	// Moves the fade on by the given time; call with audio_lock held
+	void updateMusicFade(float full_volume, float seconds)
+	{
+		if (this->music_fade_rate == 0.0f)
+		{
+			return;
+		}
+		float step =
+		    full_volume > 0.0f ? std::abs(this->music_fade_rate) * seconds / full_volume : 1.0f;
+		if (this->music_fade_rate > 0.0f)
+		{
+			this->music_fade = std::min(1.0f, this->music_fade + step);
+			if (this->music_fade >= 1.0f)
+			{
+				this->music_fade_rate = 0.0f;
+			}
+			return;
+		}
+		this->music_fade = std::max(0.0f, this->music_fade - step);
+		if (this->music_fade > 0.0f)
+		{
+			return;
+		}
+		this->music_fade_rate = 0.0f;
+		if (this->music_faded_out)
+		{
+			this->music_faded_out_future = fw().threadPoolEnqueue(std::move(this->music_faded_out));
+			this->music_faded_out = nullptr;
+		}
+	}
+
   public:
 	void mixingCallback(Uint8 *stream, int len)
 	{
@@ -193,10 +231,16 @@ class SDLRawBackend : public SoundBackend
 		memset(stream, 0, len);
 		std::lock_guard<std::recursive_mutex> lock(this->audio_lock);
 
+		float music_full_volume = clamp(this->overall_volume * this->music_volume, 0.0f, 1.0f);
+		this->updateMusicFade(music_full_volume,
+		                      (float)len /
+		                          (float)((SDL_AUDIO_BITSIZE(this->output_spec.format) / 8) *
+		                                  this->output_spec.channels * this->output_spec.freq));
+
 		if (this->current_music_data || !this->music_queue.empty())
 		{
 			int int_music_volume =
-			    clamp((int)lrint(this->overall_volume * this->music_volume * 128.0f), 0, 128);
+			    clamp((int)lrint(music_full_volume * this->music_fade * 128.0f), 0, 128);
 			int music_bytes = 0;
 			while (music_bytes < len)
 			{
@@ -368,20 +412,48 @@ class SDLRawBackend : public SoundBackend
 			music_queue.pop();
 	}
 
+	void fadeMusicIn(float gainPerSecond) override
+	{
+		std::lock_guard<std::recursive_mutex> l(this->audio_lock);
+		this->music_faded_out = nullptr;
+		this->music_fade = gainPerSecond > 0.0f ? 0.0f : 1.0f;
+		this->music_fade_rate = std::max(0.0f, gainPerSecond);
+	}
+
+	void fadeMusicOut(float gainPerSecond, std::function<void()> onSilent) override
+	{
+		std::lock_guard<std::recursive_mutex> l(this->audio_lock);
+		this->music_faded_out = std::move(onSilent);
+		this->music_fade_rate = -std::max(0.0f, gainPerSecond);
+		if (this->music_fade_rate == 0.0f)
+		{
+			this->music_fade_rate = -1.0f;
+			this->music_fade = 0.0f;
+		}
+	}
+
 	void stopMusic() override
 	{
 		std::shared_future<void> outstanding_get_music;
+		std::shared_future<void> outstanding_faded_out;
 		{
 			std::lock_guard<std::recursive_mutex> l(this->audio_lock);
 			this->music_playing = false;
 			this->track = nullptr;
+			this->music_faded_out = nullptr;
+			this->music_fade_rate = 0.0f;
+			this->music_fade = 1.0f;
 			if (this->get_music_future.valid())
 				outstanding_get_music = std::move(this->get_music_future);
+			if (this->music_faded_out_future.valid())
+				outstanding_faded_out = std::move(this->music_faded_out_future);
 			while (!music_queue.empty())
 				music_queue.pop();
 		}
 		if (outstanding_get_music.valid())
 			outstanding_get_music.wait();
+		if (outstanding_faded_out.valid())
+			outstanding_faded_out.wait();
 	}
 
 	~SDLRawBackend() override

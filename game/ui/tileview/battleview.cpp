@@ -1295,6 +1295,8 @@ BattleView::~BattleView() = default;
 void BattleView::begin()
 {
 	BattleTileView::begin();
+	// A battle restarts the original's city program, which forgets the alien dimension's music
+	state->alienMusicHeld = false;
 	fw().jukebox->play(JukeBox::PlayList::Tactical);
 	uiTabsRT[0]->findControl("BUTTON_LAYER_1")->setVisible(maxZDraw >= 1);
 	uiTabsRT[0]->findControl("BUTTON_LAYER_2")->setVisible(maxZDraw >= 2);
@@ -1543,6 +1545,26 @@ void BattleView::update()
 	if (hideDisplay)
 	{
 		ticks = 16;
+	}
+	// The original's battle music, chosen whenever time runs: the action group while the player
+	// sees a live, conscious unit hostile to it or to which it is hostile, the tense one otherwise
+	// (doc/music-spec.md 1)
+	if (ticks > 0)
+	{
+		auto player = state->getPlayer();
+		bool hostileSeen = false;
+		for (auto &u : battle.visibleUnits[player])
+		{
+			if (u->owner != player && !u->isDead() && u->isConscious() &&
+			    (player->isRelatedTo(u->owner) == Organisation::Relation::Hostile ||
+			     u->owner->isRelatedTo(player) == Organisation::Relation::Hostile))
+			{
+				hostileSeen = true;
+				break;
+			}
+		}
+		fw().jukebox->request(hostileSeen ? JukeBox::PlayList::Action
+		                                  : JukeBox::PlayList::Tactical);
 	}
 	while (ticks > 0)
 	{
