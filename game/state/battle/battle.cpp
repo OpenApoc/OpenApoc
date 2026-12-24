@@ -1642,7 +1642,8 @@ void Battle::update(GameState &state, unsigned int ticks)
 
 	if (missionEndTimer > 0)
 	{
-		missionEndTimer++;
+		// Count game ticks, not update calls, so the end delay follows the game speed
+		missionEndTimer += ticks;
 		ticksWithoutAction = 0;
 		for (auto &p : participants)
 		{
