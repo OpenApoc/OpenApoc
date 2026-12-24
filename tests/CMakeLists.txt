@@ -16,7 +16,7 @@ foreach(TEST ${TEST_LIST})
 		target_compile_definitions(${TEST} PRIVATE -DUNIT_TEST)
 		set(test_args)
 		if("${TEST}" STREQUAL "test_starting_base")
-				list(APPEND test_args --Game.ModPath=${CMAKE_SOURCE_DIR}/data/mods --Game.Mods=base
+				list(APPEND test_args --Game.ModPath=${EXTRACTED_DATA_DIR}/mods --Game.Mods=base
 						--Game.Save.Directory=${CMAKE_CURRENT_BINARY_DIR}/starting-base-saves
 						--OpenApoc.NewFeature.SeedRng=false --Config.Read=false --Config.Save=false)
 		endif()
@@ -32,8 +32,8 @@ target_link_libraries(${TEST} OpenApoc_Library OpenApoc_Framework
 		OpenApoc_GameState)
 target_compile_definitions(${TEST} PRIVATE -DUNIT_TEST)
 add_test(NAME ${TEST}_difficulty0 COMMAND ${TEST}
-		${CMAKE_SOURCE_DIR}/data/mods/base/data/submods/org.openapoc.base/difficulty0
-		${CMAKE_SOURCE_DIR}/data/mods/base/base_gamestate
+		${EXTRACTED_DATA_DIR}/mods/base/data/submods/org.openapoc.base/difficulty0
+		${EXTRACTED_DATA_DIR}/mods/base/base_gamestate
 		--Framework.CD=${CD_PATH} --Framework.Data=${CMAKE_SOURCE_DIR}/data)
 
 # test_lab_assignment requires args (same as test_serialize)
@@ -43,8 +43,8 @@ target_link_libraries(${TEST} OpenApoc_Library OpenApoc_Framework
 		OpenApoc_GameState)
 target_compile_definitions(${TEST} PRIVATE -DUNIT_TEST)
 add_test(NAME ${TEST} COMMAND ${TEST}
-		${CMAKE_SOURCE_DIR}/data/mods/base/data/submods/org.openapoc.base/difficulty0
-		${CMAKE_SOURCE_DIR}/data/mods/base/base_gamestate
+		${EXTRACTED_DATA_DIR}/mods/base/data/submods/org.openapoc.base/difficulty0
+		${EXTRACTED_DATA_DIR}/mods/base/base_gamestate
 		--Framework.CD=${CD_PATH} --Framework.Data=${CMAKE_SOURCE_DIR}/data)
 
 # test_gravlift_lof and test_gravlift_ai_battle are manual investigation
@@ -87,8 +87,8 @@ target_link_libraries(${TEST} OpenApoc_Library OpenApoc_Framework
 		OpenApoc_GameState)
 target_compile_definitions(${TEST} PRIVATE -DUNIT_TEST)
 add_test(NAME ${TEST} COMMAND ${TEST}
-		${CMAKE_SOURCE_DIR}/data/mods/base/data/submods/org.openapoc.base/difficulty0
-		${CMAKE_SOURCE_DIR}/data/mods/base/base_gamestate
+		${EXTRACTED_DATA_DIR}/mods/base/data/submods/org.openapoc.base/difficulty0
+		${EXTRACTED_DATA_DIR}/mods/base/base_gamestate
 		--Framework.CD=${CD_PATH} --Framework.Data=${CMAKE_SOURCE_DIR}/data)
 
 # test_org_relations requires args (same as test_serialize)
@@ -98,6 +98,6 @@ target_link_libraries(${TEST} OpenApoc_Library OpenApoc_Framework
 		OpenApoc_GameState)
 target_compile_definitions(${TEST} PRIVATE -DUNIT_TEST)
 add_test(NAME ${TEST} COMMAND ${TEST}
-		${CMAKE_SOURCE_DIR}/data/mods/base/data/submods/org.openapoc.base/difficulty0
-		${CMAKE_SOURCE_DIR}/data/mods/base/base_gamestate
+		${EXTRACTED_DATA_DIR}/mods/base/data/submods/org.openapoc.base/difficulty0
+		${EXTRACTED_DATA_DIR}/mods/base/base_gamestate
 		--Framework.CD=${CD_PATH} --Framework.Data=${CMAKE_SOURCE_DIR}/data)
