@@ -62,6 +62,11 @@ set(TEST test_gravlift_ai_battle)
 add_executable(${TEST} ${TEST}.cpp ${TEST_SUPPORT_SOURCES})
 target_link_libraries(${TEST} OpenApoc_Library OpenApoc_Framework OpenApoc_GameState)
 
+# Plays a turn-based battle on the full game data, so also run by hand.
+set(TEST test_turn_based)
+add_executable(${TEST} ${TEST}.cpp ${TEST_SUPPORT_SOURCES})
+target_link_libraries(${TEST} OpenApoc_Library OpenApoc_Framework OpenApoc_GameState)
+
 # Manual diagnostic harness for issue #647, run by hand against its
 # attached savegame; deliberately not add_test'd.
 

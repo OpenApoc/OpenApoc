@@ -765,7 +765,7 @@ void BattleUnit::onReachGoal(GameState &state)
 		{
 			if (u.second->visibleEnemies.find(srthis) != u.second->visibleEnemies.end())
 			{
-				enemiesThatSeenUsBefore.insert(srthis);
+				enemiesThatSeenUsBefore.insert({&state, u.first});
 			}
 		}
 	}
@@ -1161,26 +1161,46 @@ void BattleUnit::applyPsiAttack(GameState &state, BattleUnit &attacker, PsiStatu
 		               true);
 	}
 	bool finished = false;
+	int roundsSustained = 0;
 	do
 	{
-		// In turn based, you attack over an over until you're done, and each attack costs extra
+		// In turn based, the whole attack happens at once: it is sustained until psi energy
+		// runs out or a full turn's worth of upkeep has been paid
+		if (!realTime && !impact && roundsSustained >= PSI_ROUNDS_PER_TURN)
+		{
+			finished = true;
+			continue;
+		}
 		if (!realTime && !impact && status != PsiStatus::Probe)
 		{
-			int cost = getPsiCost(status, true);
+			int cost = getPsiCost(status, false);
 			if (attacker.agent->modified_stats.psi_energy < cost)
 			{
 				finished = true;
 				continue;
 			}
 			attacker.agent->modified_stats.psi_energy -= cost;
+			roundsSustained++;
 		}
 		// Actually apply attack
 		switch (status)
 		{
 			case PsiStatus::Panic:
+				if (!impact && !realTime)
+				{
+					// Once morale cannot fall any further there is nothing left to pay for
+					if (agent->modified_stats.morale < PSI_PANIC_MORALE_TB)
+					{
+						attacker.agent->modified_stats.psi_energy += getPsiCost(status, false);
+						finished = true;
+						break;
+					}
+					agent->modified_stats.loseMorale(PSI_PANIC_MORALE_TB);
+					break;
+				}
 				if (!impact)
 				{
-					agent->modified_stats.loseMorale(realTime ? 8 : 4);
+					agent->modified_stats.loseMorale(8);
 					if (agent->modified_stats.morale == 0)
 					{
 						std::set<UString> panickers;
@@ -1225,6 +1245,12 @@ void BattleUnit::applyPsiAttack(GameState &state, BattleUnit &attacker, PsiStatu
 				return;
 		}
 	} while (!finished && !realTime && !impact && status != PsiStatus::Probe);
+
+	// The longer control can be sustained, the more of its turn the victim spends obeying
+	if (!realTime && !impact && status == PsiStatus::Control)
+	{
+		agent->modified_stats.time_units = initialTU * roundsSustained / PSI_ROUNDS_PER_TURN;
+	}
 }
 
 void BattleUnit::stopAttackPsi(GameState &state)
@@ -1357,20 +1383,25 @@ void BattleUnit::spendRemainingTU(GameState &state, bool allowInterrupt)
 	}
 }
 
-int BattleUnit::getPickupCost() const { return initialTU * 10 / 100; }
+// Costs are a share of the unit's full time units, but no action is ever free
+static int getShareOfTU(int fullTU, int permille) { return std::max(1, fullTU * permille / 1000); }
 
-int BattleUnit::getThrowCost() const { return initialTU * 18 / 100; }
+int BattleUnit::getPickupCost() const { return getShareOfTU(initialTU, 100); }
 
-int BattleUnit::getMedikitCost() const { return initialTU * 375 / 1000; }
+int BattleUnit::getThrowCost() const { return getShareOfTU(initialTU, 180); }
 
-int BattleUnit::getMotionScannerCost() const { return initialTU * 10 / 100; }
+int BattleUnit::getMedikitCost() const { return getShareOfTU(initialTU, 375); }
 
-int BattleUnit::getTeleporterCost() const { return initialTU * 55 / 100; }
+int BattleUnit::getMotionScannerCost() const { return getShareOfTU(initialTU, 100); }
+
+int BattleUnit::getTeleporterCost() const { return getShareOfTU(initialTU, 550); }
 
 int BattleUnit::getTurnCost() const { return 1; }
 
 int BattleUnit::getBodyStateChangeCost(BodyState from, BodyState to) const
 {
+	// Every step between standing, kneeling and prone costs a tenth of full time units
+	const int stepCost = getShareOfTU(initialTU, 100);
 	// If not within these conditions, it costs nothing!
 	switch (to)
 	{
@@ -1379,9 +1410,9 @@ int BattleUnit::getBodyStateChangeCost(BodyState from, BodyState to) const
 			switch (from)
 			{
 				case BodyState::Kneeling:
-					return 8;
+					return stepCost;
 				case BodyState::Prone:
-					return 16;
+					return 2 * stepCost;
 				default:
 					return 0;
 			}
@@ -1392,7 +1423,7 @@ int BattleUnit::getBodyStateChangeCost(BodyState from, BodyState to) const
 				case BodyState::Prone:
 				case BodyState::Standing:
 				case BodyState::Flying:
-					return 8;
+					return stepCost;
 				default:
 					return 0;
 			}
@@ -1403,7 +1434,7 @@ int BattleUnit::getBodyStateChangeCost(BodyState from, BodyState to) const
 				case BodyState::Kneeling:
 				case BodyState::Standing:
 				case BodyState::Flying:
-					return 8;
+					return stepCost;
 				default:
 					return 0;
 			}
@@ -1417,10 +1448,11 @@ int BattleUnit::getBodyStateChangeCost(BodyState from, BodyState to) const
 
 void BattleUnit::beginTurn(GameState &state)
 {
-	std::ignore = state;
 	tilesMoved = 0;
 	agent->modified_stats.restoreTU();
 	initialTU = agent->modified_stats.time_units;
+	// The reserve is a share of full time units, which change with the load carried
+	refreshReserveCost(state);
 	if (!missions.empty() && missions.front()->type == BattleUnitMission::Type::AcquireTU)
 	{
 		missions.front()->allowContinue = true;
@@ -1933,9 +1965,13 @@ bool BattleUnit::handleCollision(GameState &state, Collision &c)
 		}
 		else
 		{
-			state.current_battle->giveInterruptChanceToUnit(
-			    state, {&state, id}, {&state, id},
-			    projectile->firerUnit->agent->getReactionValue());
+			// Being shot at lets us react to the shooter, even if we did not see him before
+			if (projectile->firerUnit && projectile->firerUnit->owner != owner)
+			{
+				state.current_battle->giveInterruptChanceToUnit(
+				    state, projectile->firerUnit, {&state, id},
+				    projectile->firerUnit->agent->getReactionValue());
+			}
 			notifyHit(position - glm::normalize(projectile->velocity) * 1.41f);
 			if (projectile->firerUnit)
 			{
@@ -2140,13 +2176,22 @@ void BattleUnit::updateStateAndStats(GameState &state, unsigned int ticks)
 	if ((realTime || owner == state.current_battle->currentActiveOrganisation) && isConscious() &&
 	    owner == agent->owner)
 	{
-		updateMorale(state, ticks);
+		if (realTime)
+		{
+			updateMorale(state, ticks);
+		}
+		else
+		{
+			updateMoraleTB(state);
+		}
 	}
 
 	// Fatal wounds / healing
 	if (isFatallyWounded() && !isDead())
 	{
-		updateWoundsAndHealing(state, ticks);
+		// A full round of turns lasts long enough for wounds to bleed several times
+		updateWoundsAndHealing(state,
+		                       realTime ? ticks : WOUND_EFFECTS_PER_TURN * TICKS_PER_WOUND_EFFECT);
 	}
 
 	// Process enzyme
@@ -2177,6 +2222,76 @@ void BattleUnit::updateStateAndStats(GameState &state, unsigned int ticks)
 			fireDebuffTicksRemaining -= TICKS_PER_FIRE_EFFECT;
 		}
 	}
+}
+
+void BattleUnit::updateMoraleTB(GameState &state)
+{
+	auto &morale = agent->modified_stats.morale;
+	auto recover = [this, &state]
+	{
+		moraleStateTicksRemaining = 0;
+		moraleState = MoraleState::Normal;
+		agent->modified_stats.gainMorale(LOWMORALE_RECOVERY_TB);
+		sendAgentEvent(state, GameEventType::AgentPanicOver, true);
+		stopAttacking();
+		cancelMissions(state, true);
+		aiList.reset(state, *this);
+	};
+
+	if (morale > LOWMORALE_THRESHOLD_TB)
+	{
+		if (moraleState != MoraleState::Normal)
+		{
+			recover();
+		}
+		return;
+	}
+	if (moraleState != MoraleState::Normal)
+	{
+		agent->modified_stats.gainMorale(LOWMORALE_RECOVERY_TB);
+		if (morale > LOWMORALE_THRESHOLD_TB)
+		{
+			recover();
+		}
+		return;
+	}
+
+	const int moraleBefore = morale;
+	agent->modified_stats.gainMorale(LOWMORALE_CALM_GAIN_TB);
+	if (randBoundsInclusive(state.rng, 0, LOWMORALE_ROLL_TB) < moraleBefore)
+	{
+		return;
+	}
+
+	// The worse the morale, the likelier are the more extreme reactions
+	const int severity = randBoundsInclusive(state.rng, 0, 9) - moraleBefore;
+	auto newState = severity >= 6   ? MoraleState::PanicFreeze
+	                : severity >= 3 ? MoraleState::Berserk
+	                                : MoraleState::PanicRun;
+	if (newState == MoraleState::Berserk)
+	{
+		auto e1 = agent->getFirstItemInSlot(EquipmentSlotType::RightHand);
+		auto e2 = agent->getFirstItemInSlot(EquipmentSlotType::LeftHand);
+		if (!(e1 && e1->canFire(state)) && !(e2 && e2->canFire(state)))
+		{
+			newState = MoraleState::PanicFreeze;
+		}
+	}
+	if (newState == MoraleState::PanicRun && !canMove())
+	{
+		newState = MoraleState::PanicFreeze;
+	}
+
+	moraleState = newState;
+	moraleStateTicksRemaining = TICKS_PER_LOWMORALE_STATE;
+	stopAttacking();
+	cancelMissions(state);
+	aiList.reset(state, *this);
+	sendAgentEvent(state,
+	               newState == MoraleState::PanicFreeze ? GameEventType::AgentFrozen
+	               : newState == MoraleState::PanicRun  ? GameEventType::AgentPanicked
+	                                                    : GameEventType::AgentBerserk,
+	               true);
 }
 
 void BattleUnit::updateMorale(GameState &state, unsigned int ticks)
@@ -2398,11 +2513,11 @@ void BattleUnit::updateRegen(GameState &state, unsigned int ticks)
 	// Sta regen TB
 	if (!realTime)
 	{
-		int staRegen = agent->current_stats.stamina >= 1920
-		                   ? 60
-		                   : (agent->current_stats.stamina >= 1280 ? 40 : 20);
-		int tuLeft = 100 * agent->modified_stats.time_units / agent->current_stats.time_units;
-		staRegen = tuLeft < 9 ? 0 : (tuLeft < 18 ? staRegen / 2 : staRegen);
+		// Every eleventh of the turn that was not used is a second of rest.
+		// Stamina is stored as ten times the original game's value.
+		int secondsRested =
+		    initialTU > 0 ? 100 * agent->modified_stats.time_units / initialTU / 9 : 0;
+		int staRegen = 10 * std::max(1, agent->current_stats.stamina / 640) * secondsRested;
 		agent->modified_stats.stamina =
 		    std::min(agent->modified_stats.stamina + staRegen, agent->current_stats.stamina);
 	}
@@ -2653,7 +2768,7 @@ void BattleUnit::updateCrying(GameState &state)
 		// Cry chance in TB when it's not enemy's turn is 1/8 th
 		if (state.current_battle->mode == Battle::Mode::TurnBased &&
 		    owner != state.current_battle->currentActiveOrganisation &&
-		    randBoundsInclusive(state.rng, 1, 8) == 1)
+		    randBoundsInclusive(state.rng, 1, 8) != 1)
 		{
 			return;
 		}
@@ -5312,7 +5427,8 @@ bool BattleUnit::useMedikit(GameState &state, BodyPart part)
 			return false;
 		}
 		fatalWounds[part]--;
-		agent->modified_stats.health += 5;
+		agent->modified_stats.health =
+		    std::min(agent->modified_stats.health + 5, agent->current_stats.health);
 	}
 	else
 	{
