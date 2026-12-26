@@ -2147,6 +2147,53 @@ void Battle::refreshLeadershipBonus(StateRef<Organisation> org)
 	}
 }
 
+// A death shakes the casualty's comrades and encourages the side's enemies. How much depends on the
+// casualty's share of the side's total weight, in which higher ranks count for more. As in the
+// original, all divisions truncate and the order of the steps matters.
+void Battle::applyDeathMorale(const BattleUnit &casualty)
+{
+	const auto side = casualty.agent->owner;
+	const auto getWeight = [](const BattleUnit &u) { return (int)u.agent->rank + 4; };
+
+	const int casualtyWeight = getWeight(casualty);
+	int sideWeight = casualtyWeight;
+	// Highest rank left in every squad
+	std::map<int, int> squadLeadership;
+	for (const auto &entry : units)
+	{
+		const auto &u = *entry.second;
+		if (&u == &casualty || u.owner != side || u.isDead() || u.retreated)
+		{
+			continue;
+		}
+		sideWeight += getWeight(u);
+		auto &leadership = squadLeadership[u.squadNumber];
+		leadership = std::max(leadership, (int)u.agent->rank);
+	}
+
+	for (auto &entry : units)
+	{
+		auto &u = *entry.second;
+		auto &stats = u.agent->modified_stats;
+		// Units with no bravery have no morale to speak of
+		if (&u == &casualty || u.isDead() || u.retreated || stats.bravery == 0)
+		{
+			continue;
+		}
+		if (u.owner == side)
+		{
+			int loss = casualtyWeight * 100 / sideWeight;
+			loss = (15 - stats.bravery / 10) * loss / 10;
+			loss = (12 - squadLeadership[u.squadNumber]) * loss / 10;
+			stats.loseMorale(loss);
+		}
+		else if (u.owner->isRelatedTo(side) == Organisation::Relation::Hostile)
+		{
+			stats.gainMorale(std::min(casualtyWeight * 15 / sideWeight, casualtyWeight));
+		}
+	}
+}
+
 void Battle::spawnReinforcements(GameState &state)
 {
 	if (locationOwner->guard_types_reinforcements.empty())
