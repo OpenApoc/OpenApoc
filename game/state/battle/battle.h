@@ -248,6 +248,8 @@ class Battle : public std::enable_shared_from_this<Battle>
 	void checkIfBuildingDisabled(GameState &state);
 	bool tryDisableBuilding();
 	void refreshLeadershipBonus(StateRef<Organisation> org);
+	// Change the morale of everyone who cares about this unit's death
+	void applyDeathMorale(const BattleUnit &casualty);
 	void spawnReinforcements(GameState &state);
 
 	void handleProjectileHit(GameState &state, sp<Projectile> projectile, bool displayDoodad,
