@@ -4818,6 +4818,21 @@ bool BattleUnit::useSpawner(GameState &state, const AEquipmentType &item)
 	return true;
 }
 
+void BattleUnit::scoreDeath(GameState &state, StateRef<BattleUnit> attacker)
+{
+	const auto player = state.getPlayer();
+	// Penalty for teamkills
+	if (attacker && attacker->agent->owner == agent->owner)
+	{
+		attacker->combatRating -= agent->type->score;
+		// Teamkill penalty score
+		if (agent->owner == player)
+		{
+			state.current_battle->score.friendlyFire -= 10;
+		}
+	}
+}
+
 void BattleUnit::die(GameState &state, StateRef<BattleUnit> attacker, bool violently)
 {
 	auto attackerOrg = attacker ? attacker->agent->owner : nullptr;
@@ -4870,18 +4885,7 @@ void BattleUnit::die(GameState &state, StateRef<BattleUnit> attacker, bool viole
 	auto player = state.getPlayer();
 	// Find next highest ranking officer
 	state.current_battle->refreshLeadershipBonus(ourOrg);
-	// Penalty for teamkills
-	if (attacker && attackerOrg == ourOrg)
-	{
-		// Teamkill penalty morale
-		attacker->agent->modified_stats.loseMorale(20);
-		attacker->combatRating -= agent->type->score;
-		// Teamkill penalty score
-		if (ourOrg == player)
-		{
-			state.current_battle->score.friendlyFire -= 10;
-		}
-	}
+	scoreDeath(state, attacker);
 	// Adjust relationships
 	if (attacker)
 	{

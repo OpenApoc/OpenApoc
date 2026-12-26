@@ -11,6 +11,7 @@
 #include "game/state/battle/battleunit.h"
 #include "game/state/city/agentmission.h"
 #include "game/state/gamestate.h"
+#include "game/state/rules/agenttype.h"
 #include "game/state/shared/agent.h"
 #include "game/state/shared/organisation.h"
 #include <iostream>
@@ -33,13 +34,16 @@ class MoraleFixture
 	MoraleFixture(GameState &state) : state(state), battle(*state.current_battle)
 	{
 		battle.units.clear();
+		state.agent_types["AGENTTYPE_MORALE_TEST"] = mksp<AgentType>();
 	}
 
 	sp<BattleUnit> add(StateRef<Organisation> org, Rank rank, int bravery, int squad,
 	                   int morale = 100)
 	{
-		const UString id = "AGENT_MORALE_TEST_" + std::to_string(nextId++);
+		const UString number = std::to_string(nextId++);
+		const UString id = "AGENT_MORALE_TEST_" + number;
 		auto agent = mksp<Agent>();
+		agent->type = {&state, "AGENTTYPE_MORALE_TEST"};
 		agent->owner = org;
 		agent->rank = rank;
 		agent->current_stats.health = 50;
@@ -49,10 +53,11 @@ class MoraleFixture
 		state.agents[id] = agent;
 
 		auto unit = mksp<BattleUnit>();
+		unit->id = "BATTLEUNIT_MORALE_TEST_" + number;
 		unit->agent = {&state, id};
 		unit->owner = org;
 		unit->squadNumber = squad;
-		battle.units[id] = unit;
+		battle.units[unit->id] = unit;
 		return unit;
 	}
 
@@ -170,6 +175,18 @@ bool testEnemiesGainMorale(GameState &state)
 	return ok;
 }
 
+bool testTeamkillCostsNoExtraMorale(GameState &state)
+{
+	MoraleFixture f(state);
+	const auto xcom = state.getPlayer();
+	auto casualty = f.add(xcom, Rank::Rookie, 50, 0);
+	auto killer = f.add(xcom, Rank::Rookie, 50, 0);
+	casualty->agent->modified_stats.health = 0;
+	casualty->scoreDeath(state, {&state, killer->id});
+
+	return expectMorale(killer, 100, "killer of a comrade");
+}
+
 } // namespace
 
 int main(int argc, char **argv)
@@ -206,6 +223,7 @@ int main(int argc, char **argv)
 	ok &= testUnaffectedUnits(*state);
 	ok &= testMoraleStaysInRange(*state);
 	ok &= testEnemiesGainMorale(*state);
+	ok &= testTeamkillCostsNoExtraMorale(*state);
 
 	// There is no real battle to finish when the state is destroyed
 	state->current_battle->units.clear();
