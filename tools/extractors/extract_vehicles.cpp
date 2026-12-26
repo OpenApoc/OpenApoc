@@ -137,8 +137,11 @@ void InitialGameStateExtractor::extractVehicles(GameState &state) const
 		auto name = data.vehicle_names->get(i);
 		vehicle->name = name;
 		vehicle->manufacturer = {&state, data.getOrgId(v.manufacturer)};
-		// We draw objects based on centre, therefore we must adjust here
-		vehicle->image_offset = {v.image_position_1, v.image_position_2 * 3.0f / 4.0f};
+		// Flying craft are positioned at the centre of their tile, half a level above its floor, so
+		// their vertical offset must be reduced to match. Ground vehicles (movement type 0) are
+		// positioned on the road surface and need the offset as it is.
+		float offsetScale = v.movement_type == 0 ? 1.0f : 3.0f / 4.0f;
+		vehicle->image_offset = {v.image_position_1, v.image_position_2 * offsetScale};
 
 		auto ped =
 		    format("{0}{1}", UfopaediaEntry::getPrefix(), canon_string(data.vehicle_names->get(i)));
