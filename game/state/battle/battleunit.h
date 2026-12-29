@@ -22,6 +22,8 @@
 #define UNITS_TRAVELLED_PER_SOUND 12
 // If running, unit will only emit sound every this number of times it normally would
 #define UNITS_TRAVELLED_PER_SOUND_RUNNING_DIVISOR 2
+// Ticks between a unit's cry checks: the original's 18 ticks
+#define CRY_CHECK_TICKS (18 * (int)TICKS_MULTIPLIER)
 // This defines how fast a flying unit accelerates to full speed
 #define FLYING_ACCELERATION_DIVISOR 2
 // A bit faster than items
@@ -503,10 +505,8 @@ class BattleUnit : public StateObject<BattleUnit>, public std::enable_shared_fro
 	void playWalkSound(GameState &state);
 	// Play sound adjusting gain by distance to closest player unit
 	void playDistantSound(GameState &state, sp<Sample> sfx, float gainMult = 1.0f);
-	// Init the delay before first time unit emits a cry in combat
+	// Init the delay before the unit's first cry check in combat
 	void initCryTimer(GameState &state);
-	// Reset the delay before unit emits a cry next time in combat
-	void resetCryTimer(GameState &state);
 
 	// Movement and position
 
@@ -763,7 +763,7 @@ class BattleUnit : public StateObject<BattleUnit>, public std::enable_shared_fro
 	// Updates unit that is idle
 	void updateIdling(GameState &state);
 	// Update crying
-	void updateCrying(GameState &state);
+	void updateCrying(GameState &state, unsigned int ticks);
 	// Checks if unit should begin falling
 	void updateCheckBeginFalling(GameState &state);
 	// Updates unit's body transition and acquires new target body state

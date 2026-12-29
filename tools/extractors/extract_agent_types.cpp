@@ -860,15 +860,18 @@ void InitialGameStateExtractor::extractAgentTypes(GameState &state) const
 		// Sounds
 
 		// Aliens have no damage and fatal damage sounds
-		// By default, all aliens have 2 walk, 2 cry and 1 die sound
+		// By default, all aliens have 2 cry and 1 die sound, and 1 walk sound: the original plays
+		// only the first of a type's walk sounds (doc/sounds-spec.md 3)
 		UString walkSfxName = "";
-		int walkSfxCount = 2;
+		UString walkSfxDir = "movemnts";
+		int walkSfxCount = 1;
 		bool walkSfxNumbered = true;
 		UString crySfxName = "";
 		int crySfxCount = 2;
 		bool crySfxNumbered = true;
 		UString dieSfxName = "";
-		// Assign sound names to aliens
+		// Assign sound names to aliens; the cries and deaths are the original's
+		// (doc/sounds-spec.md 3)
 		switch (i)
 		{
 			case UNIT_TYPE_MULTIWORM_EGG:
@@ -882,18 +885,23 @@ void InitialGameStateExtractor::extractAgentTypes(GameState &state) const
 				// walkSfxCount = 1;
 				walkSfxCount = 0;
 				crySfxName = "brnsukr";
+				crySfxCount = 3;
 				dieSfxName = "brnsukr2";
 				break;
 			case UNIT_TYPE_MULTIWORM:
-				walkSfxName = "multworm";
+				walkSfxName = "gunk";
+				walkSfxDir = "deaths";
 				walkSfxNumbered = false;
-				crySfxName = "mworm";
-				dieSfxName = "gunk";
+				a->walkSfxOncePerTile = true;
+				crySfxName = "mworm2";
+				crySfxNumbered = false;
+				dieSfxName = "";
 				break;
 			case UNIT_TYPE_HYPERWORM:
 				walkSfxName = "hypworm";
-				walkSfxCount = 1;
-				crySfxCount = 0;
+				a->walkSfxOncePerTile = true;
+				crySfxName = "mworm1";
+				crySfxNumbered = false;
 				dieSfxName = "hypwrm01";
 				break;
 			case UNIT_TYPE_CHRYSALIS:
@@ -904,7 +912,6 @@ void InitialGameStateExtractor::extractAgentTypes(GameState &state) const
 				break;
 			case UNIT_TYPE_ANTHROPOD:
 				walkSfxName = "anthrop";
-				walkSfxCount = 1;
 				crySfxName = "anthrpd";
 				dieSfxName = "anthrpd1";
 				break;
@@ -916,16 +923,19 @@ void InitialGameStateExtractor::extractAgentTypes(GameState &state) const
 				break;
 			case UNIT_TYPE_SPITTER:
 				walkSfxName = "spitter";
+				a->walkSfxOncePerTile = true;
 				crySfxName = "spittr";
 				dieSfxName = "spittr1";
 				break;
 			case UNIT_TYPE_POPPER:
 				walkSfxName = "popper";
+				a->walkSfxOncePerTile = true;
 				crySfxName = "popper";
 				dieSfxName = "";
 				break;
 			case UNIT_TYPE_MEGASPAWN:
 				walkSfxName = "megtron";
+				a->walkSfxOncePerTile = true;
 				crySfxName = "megtron";
 				crySfxNumbered = false;
 				dieSfxName = "meghowl";
@@ -971,13 +981,13 @@ void InitialGameStateExtractor::extractAgentTypes(GameState &state) const
 			case UNIT_TYPE_MICRONOID:
 				if (walkSfxNumbered)
 					for (int i = 1; i <= walkSfxCount; i++)
-						a->walkSfx.push_back(fw().data->loadSample(format(
-						    "RAWSOUND:xcom3/rawsound/tactical/aliens/movemnts/{0}{1}.raw:22050",
-						    walkSfxName, i)));
+						a->walkSfx.push_back(fw().data->loadSample(
+						    format("RAWSOUND:xcom3/rawsound/tactical/aliens/{0}/{1}{2}.raw:22050",
+						           walkSfxDir, walkSfxName, i)));
 				else
 					a->walkSfx.push_back(fw().data->loadSample(
-					    format("RAWSOUND:xcom3/rawsound/tactical/aliens/movemnts/{0}.raw:22050",
-					           walkSfxName)));
+					    format("RAWSOUND:xcom3/rawsound/tactical/aliens/{0}/{1}.raw:22050",
+					           walkSfxDir, walkSfxName)));
 				if (crySfxNumbered)
 					for (int i = 1; i <= crySfxCount; i++)
 						a->crySfx.push_back(fw().data->loadSample(

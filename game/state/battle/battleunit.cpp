@@ -2007,7 +2007,7 @@ void BattleUnit::update(GameState &state, unsigned int ticks)
 	// Idling: Auto-movement, auto-body change when idling
 	updateIdling(state);
 	// Crying: Enemies emit sounds periodically
-	updateCrying(state);
+	updateCrying(state, ticks);
 	// Main bulk - update movement, body, hands and turning
 	{
 		bool wasUsingLift = usingLift;
@@ -2628,37 +2628,29 @@ void BattleUnit::updateIdling(GameState &state)
 	}
 }
 
-void BattleUnit::updateCrying(GameState &state)
+// The original checks each live, conscious unit every 18 of its ticks, half a second of game
+// time; in turn-based play only on its side's turn. A unit with cries then cries 1 time in 151,
+// one of its cries at random (doc/sounds-spec.md 3)
+void BattleUnit::updateCrying(GameState &state, unsigned int ticks)
 {
-	// FIXME: Implement proper crying
-	if (!isConscious())
+	if (!isConscious() || agent->type->crySfx.empty())
 	{
 		return;
 	}
-	// Our own units don't cry
-	if (owner == state.current_battle->currentPlayer)
+	if (state.current_battle->mode == Battle::Mode::TurnBased &&
+	    owner != state.current_battle->currentActiveOrganisation)
 	{
 		return;
 	}
-	// Agent doesn't know how to cry
-	if (agent->type->crySfx.empty())
+	ticksUntillNextCry -= (int)ticks;
+	while (ticksUntillNextCry <= 0)
 	{
-		return;
-	}
-	// Crying timer works on real world time, not game time, so always decrement by 1
-	ticksUntillNextCry -= 1;
-	if (ticksUntillNextCry == 0)
-	{
-		resetCryTimer(state);
-		// Cry chance in TB when it's not enemy's turn is 1/8 th
-		if (state.current_battle->mode == Battle::Mode::TurnBased &&
-		    owner != state.current_battle->currentActiveOrganisation &&
-		    randBoundsInclusive(state.rng, 1, 8) == 1)
+		ticksUntillNextCry += CRY_CHECK_TICKS;
+		if (randBoundsInclusive(state.rng, 0, 150) == 0)
 		{
-			return;
+			fw().soundBackend->playSample(pickRandom(state.rng, agent->type->crySfx),
+			                              getPosition());
 		}
-		// Actually cry
-		fw().soundBackend->playSample(pickRandom(state.rng, agent->type->crySfx), getPosition());
 	}
 }
 
@@ -5555,7 +5547,7 @@ void BattleUnit::setBehaviorMode(BehaviorMode mode) { behavior_mode = mode; }
 
 unsigned int BattleUnit::getWalkSoundIndex()
 {
-	if (current_movement_state == MovementState::Running)
+	if (current_movement_state == MovementState::Running || agent->type->walkSfxOncePerTile)
 	{
 		return ((movement_sounds_played + UNITS_TRAVELLED_PER_SOUND_RUNNING_DIVISOR - 1) /
 		        UNITS_TRAVELLED_PER_SOUND_RUNNING_DIVISOR) %
@@ -5615,18 +5607,10 @@ void BattleUnit::playDistantSound(GameState &state, sp<Sample> sfx, float gainMu
 	}
 }
 
+// The original spreads the units' checks over its 18 ticks by unit number
 void BattleUnit::initCryTimer(GameState &state)
 {
-	// FIXME: Implement proper cry timers
-	ticksUntillNextCry =
-	    2 * TICKS_PER_SECOND + randBoundsInclusive(state.rng, 0, 16 * (int)TICKS_PER_SECOND);
-}
-
-void BattleUnit::resetCryTimer(GameState &state)
-{
-	// FIXME: Implement proper cry timers
-	ticksUntillNextCry =
-	    8 * TICKS_PER_SECOND + randBoundsInclusive(state.rng, 0, 16 * (int)TICKS_PER_SECOND);
+	ticksUntillNextCry = randBoundsInclusive(state.rng, 1, CRY_CHECK_TICKS);
 }
 
 bool BattleUnit::getNewGoal(GameState &state)
@@ -5706,9 +5690,10 @@ bool BattleUnit::shouldPlaySoundNow()
 	unsigned int sounds_to_play = getDistanceTravelled() / UNITS_TRAVELLED_PER_SOUND;
 	if (sounds_to_play != movement_sounds_played)
 	{
-		unsigned int divisor = (current_movement_state == MovementState::Running)
-		                           ? UNITS_TRAVELLED_PER_SOUND_RUNNING_DIVISOR
-		                           : 1;
+		unsigned int divisor =
+		    (current_movement_state == MovementState::Running || agent->type->walkSfxOncePerTile)
+		        ? UNITS_TRAVELLED_PER_SOUND_RUNNING_DIVISOR
+		        : 1;
 		play = ((sounds_to_play + divisor - 1) % divisor) == 0;
 		movement_sounds_played = sounds_to_play;
 	}

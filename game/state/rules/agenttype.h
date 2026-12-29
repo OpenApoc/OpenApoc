@@ -226,6 +226,9 @@ class AgentType : public StateObject<AgentType>
 
 	// Sounds unit makes when walking, overrides terrain's walk sounds if present
 	std::vector<sp<Sample>> walkSfx;
+	// A step sound once per tile, whatever the speed, as the original's crawling and floating
+	// aliens; otherwise twice per tile, once when running (doc/sounds-spec.md 3)
+	bool walkSfxOncePerTile = false;
 	// Sounds unit randomly makes when acting, used by aliens
 	std::list<sp<Sample>> crySfx;
 	// Sounds unit emits when taking non-fatal damage

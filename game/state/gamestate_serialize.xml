@@ -162,6 +162,7 @@
     <member>deadSpeciesItem</member>
     <member>score</member>
     <member>walkSfx</member>
+    <member>walkSfxOncePerTile</member>
     <member>crySfx</member>
     <member>damageSfx</member>
     <member>fatalWoundSfx</member>
