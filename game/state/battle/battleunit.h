@@ -48,6 +48,20 @@ static const unsigned TICKS_PER_FIRE_EFFECT = TICKS_PER_SECOND;
 static const unsigned TICKS_PER_LOWMORALE_STATE = TICKS_PER_TURN;
 // FIXME: Ensure correct
 static const unsigned LOWMORALE_CHECK_INTERVAL = TICKS_PER_TURN;
+// Turn-based: morale at or below this can make a unit lose control
+static const int LOWMORALE_THRESHOLD_TB = 30;
+// Turn-based: a unit loses control if a roll from 0 to this is not below its morale
+static const int LOWMORALE_ROLL_TB = 40;
+// Turn-based: morale gained per turn by a unit with low morale that is still in control
+static const int LOWMORALE_CALM_GAIN_TB = 10;
+// Turn-based: morale gained per turn out of control, and once more when getting over it
+static const int LOWMORALE_RECOVERY_TB = 20;
+// Turn-based: how many times fatal wounds bleed per turn
+static const unsigned WOUND_EFFECTS_PER_TURN = 4;
+// Turn-based: how many times psi upkeep is paid, at most, for one attack
+static const int PSI_ROUNDS_PER_TURN = 22;
+// Turn-based: morale taken by a psi panic attack every time upkeep is paid
+static const int PSI_PANIC_MORALE_TB = 4;
 // How frequently unit tracks its target
 static const unsigned LOS_CHECK_INTERVAL_TRACKING = TICKS_PER_SECOND / 4;
 // How many ticks to skip after weapon that was ready to fire could not fire
@@ -751,6 +765,7 @@ class BattleUnit : public StateObject<BattleUnit>, public std::enable_shared_fro
 	// Updates unit bleeding, debuffs and morale states
 	void updateStateAndStats(GameState &state, unsigned int ticks);
 	// Updates unit's morale
+	void updateMoraleTB(GameState &state);
 	void updateMorale(GameState &state, unsigned int ticks);
 	// Updates unit's wounds and healing
 	void updateWoundsAndHealing(GameState &state, unsigned int ticks);

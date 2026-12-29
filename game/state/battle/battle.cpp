@@ -261,6 +261,14 @@ void Battle::initBattle(GameState &state, bool first)
 	if (state.current_battle->mode == Battle::Mode::TurnBased)
 	{
 		state.current_battle->beginTurn(state);
+		// Sides that have not had their turn yet are caught off guard and can hardly react
+		for (auto &u : units)
+		{
+			if (u.second->owner != currentActiveOrganisation)
+			{
+				u.second->agent->modified_stats.time_units = u.second->initialTU / 4;
+			}
+		}
 	}
 	// Maybe this battle has no enemies
 	checkMissionEnd(state, false);

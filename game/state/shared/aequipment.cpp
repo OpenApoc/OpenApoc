@@ -263,7 +263,9 @@ int AEquipment::getFireCost(WeaponAimingMode fireMode)
 
 int AEquipment::getFireCost(WeaponAimingMode fireMode, int maxTU)
 {
-	return getFireCost(fireMode) * maxTU / 100;
+	// Multiply before dividing so that quick weapons keep their cost, and never fire for free
+	return std::max(1, getPayloadType()->fire_delay * maxTU /
+	                       (static_cast<int>(TICKS_MULTIPLIER) * (int)fireMode * 100));
 }
 
 void AEquipment::stopFiring()

@@ -161,6 +161,8 @@ class BattleView : public BattleTileView
 	void updateLayerButtons();
 	void updateSoldierButtons();
 	void updateTBButtons();
+	// Return to giving orders after end of turn was requested
+	void cancelEndTurn();
 	void updateHiddenForm();
 
 	void refreshDelayText();
