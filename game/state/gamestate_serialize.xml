@@ -245,13 +245,12 @@
     <member>modified_stats</member>
     <member>overEncumbred</member>
     <member>rank</member>
-    <member>trainingPhysicalTicksAccumulated</member>
-    <member>trainingPsiTicksAccumulated</member>
+    <member>healingProgress</member>
+    <member>physicalTrainingProgress</member>
+    <member>psiTrainingProgress</member>
     <member>trainingAssignment</member>
     <member>recentlyHired</member>
     <member>recentlyTransferred</member>
-    <member>recentlyFought</member>
-    <member>healingProgress</member>
     <member>owner</member>
     <member>city</member>
     <member>homeBuilding</member>

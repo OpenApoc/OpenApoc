@@ -6,6 +6,7 @@
 #include "game/state/city/building.h"
 #include "game/state/city/scenery.h"
 #include "game/state/city/vehicle.h"
+#include "game/state/gameevent.h"
 #include "game/state/gamestate.h"
 #include "game/state/rules/city/citycommonimagelist.h"
 #include "game/state/rules/city/scenerytiletype.h"
@@ -669,56 +670,37 @@ std::set<sp<OpenApoc::Vehicle>> City::findConstructionVehicles(GameState &state)
 	return constructionVehicles;
 }
 
-void City::repairVehicles(GameState &state [[maybe_unused]])
+void City::repairVehicles(GameState &state)
 {
+	// The original repairs only X-COM craft docked at a base: each finished bay gives 12 points an
+	// hour, shared among the damaged craft there, at most 12 and at least 1 each. Organisations'
+	// vehicles are never repaired (doc/healing-training-repair-spec.md)
 	for (auto &b : buildings)
 	{
-		// Players get repaired according to facilities
-		if (b->base)
+		if (!b->base || b->owner != state.getPlayer())
 		{
-			int repairPoints = b->base->getCapacityTotal(FacilityType::Capacity::Repair);
-			std::list<StateRef<Vehicle>> vehiclesToRepair;
-			for (auto &v : b->currentVehicles)
+			continue;
+		}
+		std::list<StateRef<Vehicle>> damaged;
+		for (auto &v : b->currentVehicles)
+		{
+			if (v->owner == state.getPlayer() && v->getHealth() < v->getMaxHealth())
 			{
-				if (v->homeBuilding == v->currentBuilding && v->getHealth() < v->getMaxHealth())
-				{
-					vehiclesToRepair.push_back(v);
-				}
-			}
-			if (!vehiclesToRepair.empty())
-			{
-				int repairPerVehicle = std::max(1, repairPoints / (int)vehiclesToRepair.size());
-				// Twice since we can have a situation like 1 repair bay and 7 vehicles,
-				// in this case we repair them for 1 and we have 5 points remaining
-				// which we assign again
-				for (int i = 0; i < 2; i++)
-				{
-					for (auto &v : vehiclesToRepair)
-					{
-						if (repairPoints == 0)
-						{
-							break;
-						}
-						int repair = std::min(std::min(repairPoints, repairPerVehicle),
-						                      v->getMaxHealth() - v->getHealth());
-						auto veh = v;
-						veh->health += repair;
-						repairPoints -= repair;
-					}
-				}
+				damaged.push_back(v);
 			}
 		}
-		// Corps get repaired by 12 flat
-		else
+		const int repairPoints = b->base->getCapacityTotal(FacilityType::Capacity::Repair);
+		if (damaged.empty() || repairPoints == 0)
 		{
-			for (auto &v : b->currentVehicles)
+			continue;
+		}
+		const int repair = std::clamp(repairPoints / (int)damaged.size(), 1, 12);
+		for (auto &v : damaged)
+		{
+			v->health = std::min(v->health + repair, v->getMaxHealth());
+			if (v->health == v->getMaxHealth())
 			{
-				if (v->homeBuilding == v->currentBuilding)
-				{
-					int repair = std::min(12, v->getMaxHealth() - v->getHealth());
-					auto veh = v;
-					veh->health += repair;
-				}
+				fw().pushEvent(new GameVehicleEvent(GameEventType::VehicleRepaired, v));
 			}
 		}
 	}

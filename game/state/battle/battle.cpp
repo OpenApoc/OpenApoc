@@ -2649,7 +2649,6 @@ void Battle::finishBattle(GameState &state)
 		{
 			continue;
 		}
-		u.second->agent->recentlyFought = true;
 		std::list<sp<AEquipment>> itemsToStrip;
 		for (auto &e : u.second->agent->equipment)
 		{

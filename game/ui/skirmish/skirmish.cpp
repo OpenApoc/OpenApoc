@@ -339,10 +339,8 @@ void Skirmish::goToBattle(bool customAliens, std::map<StateRef<AgentType>, int> 
 	int countHybrids = menuform->findControlTyped<ScrollBar>("NUM_HYBRIDS_SLIDER")->getValue();
 	int countAndroids = menuform->findControlTyped<ScrollBar>("NUM_ANDROIDS_SLIDER")->getValue();
 	int playerTech = menuform->findControlTyped<ScrollBar>("PLAYER_TECH_SLIDER")->getValue();
-	unsigned int physTicks =
-	    menuform->findControlTyped<ScrollBar>("DAYS_PHYSICAL_SLIDER")->getValue() * TICKS_PER_DAY;
-	unsigned int psiTicks =
-	    menuform->findControlTyped<ScrollBar>("DAYS_PSI_SLIDER")->getValue() * TICKS_PER_DAY;
+	int physDays = menuform->findControlTyped<ScrollBar>("DAYS_PHYSICAL_SLIDER")->getValue();
+	int psiDays = menuform->findControlTyped<ScrollBar>("DAYS_PSI_SLIDER")->getValue();
 	StateRef<AgentType> human = {&state, "AGENTTYPE_X-COM_AGENT_HUMAN"};
 	StateRef<AgentType> hybrid = {&state, "AGENTTYPE_X-COM_AGENT_HYBRID"};
 	StateRef<AgentType> android = {&state, "AGENTTYPE_X-COM_AGENT_ANDROID"};
@@ -461,8 +459,8 @@ void Skirmish::goToBattle(bool customAliens, std::map<StateRef<AgentType>, int> 
 			agent->addEquipmentByType(state, {&state, t->id}, true);
 		}
 
-		agent->trainPhysical(state, physTicks);
-		agent->trainPsi(state, psiTicks);
+		agent->trainPhysical(state, physDays);
+		agent->trainPsi(state, psiDays);
 		agent->homeBuilding = playerBase->building;
 		agent->enterBuilding(state, agent->homeBuilding);
 	}

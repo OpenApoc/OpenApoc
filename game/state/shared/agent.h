@@ -35,6 +35,7 @@ class Vehicle;
 class AgentMission;
 class VoxelMap;
 class City;
+class Base;
 enum class AIType;
 
 enum class Rank
@@ -94,15 +95,15 @@ class Agent : public StateObject<Agent>,
 	bool canTeleport() const;
 	bool hasTeleporter() const;
 
-	// Training
-	unsigned trainingPhysicalTicksAccumulated = 0;
-	unsigned trainingPsiTicksAccumulated = 0;
+	// Healing and training progress, gained every half hour at the home base and spent at midnight
+	// (doc/healing-training-repair-spec.md)
+	int healingProgress = 0;
+	int physicalTrainingProgress = 0;
+	int psiTrainingProgress = 0;
 	TrainingAssignment trainingAssignment = TrainingAssignment::None;
 
 	bool recentlyHired = false;
 	bool recentlyTransferred = false;
-	bool recentlyFought = false;
-	float healingProgress = 0.0f;
 
 	void assignTraining(TrainingAssignment assignment);
 
@@ -203,11 +204,14 @@ class Agent : public StateObject<Agent>,
 	void update(GameState &state, unsigned ticks);
 	void updateEachSecond(GameState &state);
 	void updateDaily(GameState &state);
-	void updateHourly(GameState &state);
 	void updateMovement(GameState &state, unsigned ticks);
+	// The base the agent is at, if it is its home base (in its building or in a craft docked there)
+	StateRef<Base> getHomeBaseIfThere() const;
+	bool isWounded() const;
 
-	void trainPhysical(GameState &state, unsigned ticks);
-	void trainPsi(GameState &state, unsigned ticks);
+	// One set of the original's training rolls per day
+	void trainPhysical(GameState &state, int days);
+	void trainPsi(GameState &state, int days);
 
 	StateRef<BattleUnitAnimationPack> getAnimationPack() const;
 	// If item was fired before, it should be passed here, and it will remain dominant unless it was
