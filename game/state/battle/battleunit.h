@@ -737,6 +737,8 @@ class BattleUnit : public StateObject<BattleUnit>, public std::enable_shared_fro
 	void fallUnconscious(GameState &state, StateRef<BattleUnit> attacker = nullptr);
 	// Process unit dying
 	void die(GameState &state, StateRef<BattleUnit> attacker = nullptr, bool violently = true);
+	// Count this unit's death in the battle's score and in the attacker's rating
+	void scoreDeath(GameState &state, StateRef<BattleUnit> attacker);
 	// Remove unit from any 'visible' lists
 	void markUnVisible(GameState &state);
 
