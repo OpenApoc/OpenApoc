@@ -7,6 +7,7 @@
 #include "framework/keycodes.h"
 #include "game/state/gamestate.h"
 #include "game/state/shared/organisation.h"
+#include "game/ui/general/messagebox.h"
 
 namespace OpenApoc
 {
@@ -60,10 +61,19 @@ void DiplomaticTreatyScreen::eventOccurred(Event *e)
 	{
 		if (e->forms().RaisedBy->Name == "BUTTON_BRIBE")
 		{
-			if (bribeAmount > 0 && state->getPlayer()->balance > bribeAmount)
+			if (bribeAmount > 0 && state->getPlayer()->balance >= bribeAmount)
 			{
 				organisation->signTreatyWith(*state, state->getPlayer(), bribeAmount, false);
 				fw().stageQueueCommand({StageCmd::Command::POP});
+			}
+			else if (bribeAmount > 0)
+			{
+				// The original's reply (doc/relations-bribes-spec.md 2.1)
+				fw().stageQueueCommand(
+				    {StageCmd::Command::PUSH,
+				     mksp<MessageBox>(tr("Not enough money"),
+				                      tr("You cannot afford to pay off this organization."),
+				                      MessageBox::ButtonOptions::Ok)});
 			}
 			return;
 		}

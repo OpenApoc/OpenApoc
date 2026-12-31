@@ -141,7 +141,11 @@ class Organisation : public StateObject<Organisation>
 
 	std::map<StateRef<City>, std::list<RaidMission>> raid_missions;
 	std::map<StateRef<City>, std::list<RecurringMission>> recurring_missions;
+	// Unarmed vehicles kept topped up for free (service vehicles, Transtellar's transport)
 	std::map<StateRef<VehicleType>, int> vehiclePark;
+	// Percent of funds spent on armed vehicles every hour (doc/organisation-events-vehicles-spec.md
+	// 3)
+	int purchaseShare = 0;
 	// Hirable agent types, min and max growth per day
 	std::map<StateRef<AgentType>, std::pair<int, int>> hirableAgentTypes;
 
@@ -153,8 +157,11 @@ class Organisation : public StateObject<Organisation>
 	void updateInfiltration(GameState &state);
 	void updateTakeOver(GameState &state, unsigned int ticks);
 	void updateVehicleAgentPark(GameState &state);
+	// The original's hourly purchase of armed vehicles with a share of the funds
+	void purchaseVehicles(GameState &state);
+	// Places a new vehicle of this organisation at a random building it owns
+	sp<Vehicle> addVehicle(GameState &state, StateRef<VehicleType> type);
 	void updateDailyInfiltrationHistory();
-	float updateRelations(StateRef<Organisation> &playerOrg);
 
 	int getGuardCount(GameState &state) const;
 	StateRef<Building> pickRandomBuilding(GameState &state, StateRef<City> city) const;
@@ -176,7 +183,8 @@ class Organisation : public StateObject<Organisation>
 	Relation isRelatedTo(const StateRef<Organisation> &other) const;
 	bool isPositiveTo(const StateRef<Organisation> &other) const;
 	bool isNegativeTo(const StateRef<Organisation> &other) const;
-	// Calculate the cost of a bribe.
+	// The improvement a settlement buys, and its cost
+	int settlementStep(const StateRef<Organisation> &other) const;
 	int costOfBribeBy(GameState &state, const StateRef<Organisation> &other) const;
 	int diplomaticRiftOffer(GameState &state, const StateRef<Organisation> &other) const;
 	// The organisation is bribed by other org.
@@ -186,18 +194,15 @@ class Organisation : public StateObject<Organisation>
 	float getRelationTo(const StateRef<Organisation> &other) const;
 	void adjustRelationTo(GameState &state, StateRef<Organisation> other, float value,
 	                      bool applyReputationRipple = false);
-	// Snaps both current and long-term relation to 'other' to the same value. Used only by the
-	// rare narrative-scale events (alien takeover, treaty/merger) that should re-baseline the
-	// long-term relation, as opposed to the many small day-to-day adjustRelationTo() nudges.
-	void establishRelation(StateRef<Organisation> other, float relation);
+	// X-COM's attitudes copy the others' attitudes to X-COM; X-COM and the Aliens stay at -100
+	static void mirrorPlayerRelations(GameState &state);
+	// Drops queued raid missions against the other organisation's buildings
+	void cancelRaidsAgainst(GameState &state, StateRef<Organisation> other);
 	std::map<StateRef<Organisation>, float> current_relations;
-	// Long-term "established" relation, only moved by establishRelation(). Read by the raid
-	// heuristic (how far has 'current' fallen below what's established) as a drift signal.
+	// The relation at the last check: set at new game, and towards X-COM at each hourly
+	// diplomacy check (doc/relations-bribes-spec.md 1, 2.1). The raid planner and the bribe offer
+	// read how far the current relation has fallen below it.
 	std::map<StateRef<Organisation>, float> long_term_relations;
-	// Snapshot of current_relations as of the last updateRelations() call. Used solely to compute
-	// the day-over-day relationship delta for diplomacy triggers; kept separate from
-	// long_term_relations now that the latter is event-gated rather than refreshed daily.
-	std::map<StateRef<Organisation>, float> previous_relations;
 
 	// Following members are not serialized, but rather are set in initCity method
 
