@@ -1912,10 +1912,20 @@ void Vehicle::die(GameState &state, bool silent, StateRef<Vehicle> attacker)
 		agent->die(state, true);
 	}
 
-	// Adjust relationships
+	// Adjust relationships: brought down (unless it already was), then destroyed: the victim's
+	// owner dislikes the attacker's by 10 more, which likes it by 2 (doc/relations-bribes-spec.md
+	// 3)
 	if (attacker && !crashed)
 	{
 		adjustRelationshipOnDowned(state, attacker);
+	}
+	if (attacker && attacker->owner != owner)
+	{
+		owner->adjustRelationTo(state, attacker->owner, -10.0f, true);
+		if (attacker->owner != state.getPlayer())
+		{
+			attacker->owner->adjustRelationTo(state, owner, 2.0f, true);
+		}
 	}
 
 	if (!silent && city == state.current_city)
@@ -2018,16 +2028,9 @@ void Vehicle::adjustRelationshipOnDowned(GameState &state, StateRef<Vehicle> att
 		state.totalScore.craftShotDownXCom -= type->score;
 		state.weekScore.craftShotDownXCom -= type->score;
 	}
-	// If we're hostile to attacker - lose 5 points
-	if (owner->isRelatedTo(attacker->owner) == Organisation::Relation::Hostile)
-	{
-		owner->adjustRelationTo(state, attacker->owner, -5.0f, true);
-	}
-	// If we're not hostile to attacker - lose 30 points
-	else
-	{
-		owner->adjustRelationTo(state, attacker->owner, -30.0f, true);
-	}
+	// The original: a vehicle brought down dislikes its attacker's owner by 20
+	// (doc/relations-bribes-spec.md 3)
+	owner->adjustRelationTo(state, attacker->owner, -20.0f, true);
 }
 
 bool Vehicle::isDead() const { return health <= 0; }

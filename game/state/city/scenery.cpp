@@ -1156,29 +1156,38 @@ void Scenery::setPosition(const Vec3<float> &pos)
 }
 
 void Scenery::updateRelationWithAttacker(GameState &state, StateRef<Organisation> attackerOrg,
-                                         bool killed)
+                                         bool killed, bool deliberate)
 {
-	if (!attackerOrg)
+	if (!attackerOrg || !building)
 	{
 		return;
 	}
 	auto ourOrg = building->owner;
 
-	// Killing scenery is 4x as influential
-	float multiplier = killed ? 4.0f : 1.0f;
-	// Lose 5 points
-	ourOrg->adjustRelationTo(state, attackerOrg, -5.0f * multiplier, true);
+	// The original: a deliberate attack costs 25 when it destroys a tile and 5 when it does not;
+	// an accidental hit costs 5 when it destroys a tile and nothing otherwise. A deliberate
+	// attacker likes the owner by 5 more after destroying a tile (doc/relations-bribes-spec.md 3)
+	if (!deliberate && !killed)
+	{
+		return;
+	}
+	ourOrg->adjustRelationTo(state, attackerOrg, (deliberate && killed) ? -25.0f : -5.0f, true);
+	if (deliberate && killed && attackerOrg != state.getPlayer() &&
+	    attackerOrg != state.getAliens() && attackerOrg->getRelationTo(ourOrg) < 95)
+	{
+		attackerOrg->current_relations[ourOrg] += 5.0f;
+	}
 }
 
 bool Scenery::handleCollision(GameState &state, Collision &c)
 {
 	StateRef<Organisation> attackerOrg;
+	bool intentional = false;
 	// Adjust relationships
 	if (!type->commonProperty && building && c.projectile->firerVehicle)
 	{
 		attackerOrg = c.projectile->firerVehicle->owner;
-		updateRelationWithAttacker(state, attackerOrg, false);
-		bool intentional =
+		intentional =
 		    c.projectile->manualFire || (!c.projectile->firerVehicle->missions.empty() &&
 		                                 c.projectile->firerVehicle->missions.front().type ==
 		                                     VehicleMission::MissionType::AttackBuilding);
@@ -1188,10 +1197,11 @@ bool Scenery::handleCollision(GameState &state, Collision &c)
 		}
 	}
 
-	return applyDamage(state, c.projectile->damage, attackerOrg);
+	return applyDamage(state, c.projectile->damage, attackerOrg, intentional);
 }
 
-bool Scenery::applyDamage(GameState &state, int power, StateRef<Organisation> attackerOrg)
+bool Scenery::applyDamage(GameState &state, int power, StateRef<Organisation> attackerOrg,
+                          bool deliberate)
 {
 	if (!this->tileObject)
 	{
@@ -1227,10 +1237,11 @@ bool Scenery::applyDamage(GameState &state, int power, StateRef<Organisation> at
 
 	if (damage <= type->constitution)
 	{
+		updateRelationWithAttacker(state, attackerOrg, false, deliberate);
 		return false;
 	}
 
-	updateRelationWithAttacker(state, attackerOrg, true);
+	updateRelationWithAttacker(state, attackerOrg, true, deliberate);
 	die(state, false);
 	return false;
 }
