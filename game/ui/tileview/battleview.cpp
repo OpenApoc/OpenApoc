@@ -1061,8 +1061,10 @@ BattleView::BattleView(sp<GameState> gameState)
 
 		int delay = this->primingTab->findControlTyped<ScrollBar>("DELAY_SLIDER")->getValue();
 		int range = this->primingTab->findControlTyped<ScrollBar>("RANGE_SLIDER")->getValue();
-		if (delay == 0 && (item->type->trigger_type != TriggerType::Boomeroid ||
-		                   item->type->trigger_type != TriggerType::Proximity))
+		// The range is in steps of 1.5 m, 6 units each (doc/priming-panel-spec.md)
+		const bool hasRange = item->type->trigger_type == TriggerType::Boomeroid ||
+		                      item->type->trigger_type == TriggerType::Proximity;
+		if (delay == 0 && !hasRange)
 		{
 			item->prime();
 		}
@@ -1070,11 +1072,11 @@ BattleView::BattleView(sp<GameState> gameState)
 		{
 			if (this->battle.mode == Battle::Mode::TurnBased)
 			{
-				item->prime(false, delay * TICKS_PER_TURN, (range + 1) * 6);
+				item->prime(false, delay * TICKS_PER_TURN, range * 6);
 			}
 			else
 			{
-				item->prime(false, delay * TICKS_PER_SECOND / 4, (range + 1) * 6);
+				item->prime(false, delay * TICKS_PER_SECOND / 4, range * 6);
 			}
 		}
 		this->setSelectedTab(this->mainTab);
@@ -2272,11 +2274,11 @@ void BattleView::refreshDelayText()
 			// Check if number is whole, if so don't show decimal places
 			if ((delay & 3) == 0)
 			{
-				text = format(tr("Delay = {0}s"), (delay / 4));
+				text = format(tr("Delay = {0}s."), (delay / 4));
 			}
 			else
 			{
-				text = format(tr("Delay = {0:.3g}s"), ((float)delay / 4.0f));
+				text = format(tr("Delay = {0:.3g}s."), ((float)delay / 4.0f));
 			}
 		}
 	}
@@ -2287,7 +2289,7 @@ void BattleView::refreshRangeText()
 {
 	int range = primingTab->findControlTyped<ScrollBar>("RANGE_SLIDER")->getValue();
 
-	UString text = format(tr("Range = {0:2.1f}m."), ((float)(range + 1) * 1.5f));
+	UString text = format(tr("Range = {0:2.1f}m."), ((float)range * 1.5f));
 	primingTab->findControlTyped<Label>("RANGE_TEXT")->setText(text);
 }
 
@@ -2667,8 +2669,6 @@ void BattleView::orderUse(bool right, bool automatic)
 					break;
 				}
 				setSelectedTab(primingTab);
-				refreshDelayText();
-				refreshRangeText();
 				activeTab->findControlTyped<CheckBox>("HIDDEN_CHECK_RIGHT_HAND")->setChecked(right);
 
 				bool range;
@@ -2681,6 +2681,27 @@ void BattleView::orderUse(bool right, bool automatic)
 					default:
 						range = false;
 				}
+				// In real time the delay opens at the original's quarter second (the form's
+				// minimum, `0x591F0`); OpenApoc also keeps "Activates now." below it, which the
+				// original offers only in turn-based play
+				auto delaySlider = activeTab->findControlTyped<ScrollBar>("DELAY_SLIDER");
+				if (battle.mode == Battle::Mode::RealTime)
+				{
+					delaySlider->setMinimum(0);
+				}
+				// The original's range runs from 1 to the explosive's damage over its falloff
+				// and starts halfway, each time the panel opens (`0x591F0`)
+				if (range)
+				{
+					auto slider = activeTab->findControlTyped<ScrollBar>("RANGE_SLIDER");
+					const int falloff = std::max(1, item->type->explosion_depletion_rate);
+					const int steps = std::max(1, item->type->damage / falloff);
+					slider->setMinimum(1);
+					slider->setMaximum(steps);
+					slider->setValue(steps / 2 > 0 ? steps / 2 : 1);
+				}
+				refreshDelayText();
+				refreshRangeText();
 				activeTab->findControl("RANGE_TEXT")->setVisible(range);
 				activeTab->findControl("RANGE_SLIDER")->setVisible(range);
 				activeTab->findControl("RANGE_SLIDER_LEFT")->setVisible(range);
