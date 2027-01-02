@@ -889,6 +889,11 @@ void GameState::invasion()
 	auto invadingCity = StateRef<City>{this, "CITYMAP_ALIEN"};
 	auto invadingOrg = StateRef<Organisation>{this, "ORG_ALIEN"};
 
+	if (alienAllOutAttack && allOutAttack(invadedCity, invadingCity, invadingOrg))
+	{
+		return;
+	}
+
 	// Set a list of possible participants
 	std::map<UString, int> vehicleLimits;
 	std::map<UString, std::list<sp<Vehicle>>> invaders;
@@ -1030,6 +1035,104 @@ void GameState::invasion()
 			invader->addMission(*this, VehicleMission::attackBuilding(*this, *invader), true);
 		}
 	}
+}
+
+// The original's UFO types 1 to 9, in its order; the probe (0) never takes part
+static const std::vector<UString> ALL_OUT_ATTACK_TYPES = {"VEHICLETYPE_ALIEN_SCOUT",
+                                                          "VEHICLETYPE_ALIEN_TRANSPORTER",
+                                                          "VEHICLETYPE_ALIEN_FAST_ATTACK_SHIP",
+                                                          "VEHICLETYPE_ALIEN_DESTROYER",
+                                                          "VEHICLETYPE_ALIEN_ASSAULT_SHIP",
+                                                          "VEHICLETYPE_ALIEN_BOMBER",
+                                                          "VEHICLETYPE_ALIEN_ESCORT",
+                                                          "VEHICLETYPE_ALIEN_BATTLESHIP",
+                                                          "VEHICLETYPE_ALIEN_MOTHERSHIP"};
+
+// The original's all-out attack after the Control Chamber (doc/all-out-attack-spec.md)
+bool GameState::allOutAttack(StateRef<City> invadedCity, StateRef<City> invadingCity,
+                             StateRef<Organisation> invadingOrg)
+{
+	const int typeCount = (int)ALL_OUT_ATTACK_TYPES.size();
+	std::map<UString, int> stock;
+	for (auto &v : vehicles)
+	{
+		if (v.second->owner == invadingOrg && v.second->city == invadingCity && !v.second->isDead())
+		{
+			stock[v.second->type.id]++;
+		}
+	}
+	// Deal up to 20 UFOs round robin over the nine types, each type only while its count stays
+	// below the alien dimension's stock of it
+	std::vector<int> dealt(typeCount, 0);
+	int total = 0;
+	int type = 0;
+	for (int round = 0; round < 20 && total < 20; round++)
+	{
+		bool found = false;
+		for (int tries = 0; tries < typeCount && !found; tries++)
+		{
+			const auto &id = ALL_OUT_ATTACK_TYPES[type];
+			if (vehicle_types.find(id) != vehicle_types.end() && dealt[type] < stock[id])
+			{
+				dealt[type]++;
+				total++;
+				found = true;
+			}
+			type = (type + 1) % typeCount;
+		}
+		if (!found)
+		{
+			break;
+		}
+	}
+	// With fewer than 10 the attack is called off and a normal wave comes instead
+	alienAllOutAttack = false;
+	if (total < 10)
+	{
+		LogInfo("All-out alien attack called off: only {0} UFOs", total);
+		return false;
+	}
+
+	// The UFOs come on top of the alien dimension's fleet, which stays as it is, and go through
+	// the gates one after another, the smallest first
+	LogInfo("All-out alien attack: {0} UFOs", total);
+	for (int t = 0; t < typeCount; t++)
+	{
+		for (int i = 0; i < dealt[t]; i++)
+		{
+			auto invader =
+			    invadingCity->placeVehicle(*this, {this, ALL_OUT_ATTACK_TYPES[t]}, invadingOrg);
+			invader->enterDimensionGate(*this);
+			invader->city = invadedCity;
+			invader->setMission(*this, VehicleMission::arriveFromDimensionGate(*this, *invader));
+			auto target = alienTargetBuilding(*invadedCity);
+			if (target)
+			{
+				invader->addMission(*this, VehicleMission::attackBuilding(*this, *invader, target),
+				                    true);
+			}
+		}
+	}
+	return true;
+}
+
+StateRef<Building> GameState::alienTargetBuilding(const City &city)
+{
+	const auto &buildings = city.buildings;
+	if (buildings.empty())
+	{
+		return {};
+	}
+	size_t index = randBoundsInclusive(rng, 0, (int)buildings.size() - 1);
+	for (size_t i = 0; i < buildings.size(); i++, index = (index + 1) % buildings.size())
+	{
+		auto &b = buildings[index];
+		if (getAliens()->getRelationTo(b->owner) < 75.0f && !b->owner->takenOver && b->isAlive())
+		{
+			return b;
+		}
+	}
+	return {};
 }
 
 bool GameState::canTurbo() const

@@ -3409,6 +3409,12 @@ void Battle::exitBattle(GameState &state)
 					u->forceComplete();
 				}
 				victory = building->victory;
+				// Winning the Control Chamber brings the aliens' all-out attack at the next
+				// incursion (doc/all-out-attack-spec.md)
+				if (building->function.id == "BUILDINGFUNCTION_CONTROL_CHAMBER")
+				{
+					state.alienAllOutAttack = true;
+				}
 				building->collapse(state);
 				for (auto v : returningVehicles)
 				{
